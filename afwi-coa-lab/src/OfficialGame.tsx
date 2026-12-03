@@ -6,7 +6,7 @@ import {
   nextOfficialATO, finishOfficial, tickOfficial, officialCPU, parseOfficial,
   officialWorksheet, other, spec, card, missileDefenders, allocateDamage,
   dismissDamage, manualCard, resolveEnablerAcquisition, instructorGenerate,
-  type OfficialState, type OAction, type Token,
+  type OfficialState, type OAction, type Token, type RollRecord,
 } from './official-engine';
 import { SetupWizard, SetupProgress } from './SetupWizard';
 import { CardArt, CardMagnifierProvider, CardPreviewChip, SquadBack, TokenArt } from './CardArt';
@@ -23,6 +23,116 @@ const clock = (deadline: number | null, now: number) => {
   const seconds = deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : 0;
   return `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
 };
+
+function DiceValidationTray({
+  rolls,
+  inspectedId,
+  onInspect,
+}: {
+  rolls: RollRecord[];
+  inspectedId: string;
+  onInspect: (id: string) => void;
+}) {
+  if (!rolls.length) {
+    return (
+      <section className="panel dice-tray empty-dice-tray" aria-label="Dice and rule validation">
+        <div className="dice-empty-row">
+          <span className="d4-prism placeholder">D4</span>
+          <div>
+            <strong>Dice & Card Validation Ready</strong>
+            <p className="muted" style={{ margin: 0 }}>
+              Every D4 roll (Acquire, Shoot, Damage, Cyber, Intel, Relaunch, Contingency) displays its rolled dice and validated card requirements here.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const recent = rolls.slice(-6).reverse();
+  const activeRoll = recent.find(r => r.id === inspectedId) || recent[0];
+  const keptIndex =
+    activeRoll.dice.length > 1
+      ? activeRoll.dice.findIndex(v => v === activeRoll.picked)
+      : 0;
+
+  return (
+    <section className="panel dice-tray" aria-label="Dice and rule validation">
+      <div className="dice-main" key={activeRoll.id}>
+        <div className="d4-cluster" aria-label={`Rolled ${activeRoll.dice.join(' and ')} (${activeRoll.mode})`}>
+          {activeRoll.dice.map((val, idx) => {
+            const kept = activeRoll.kind === 'Initiative' || idx === keptIndex;
+            return (
+              <div key={idx} className={`d4-die ${kept ? 'kept' : 'dropped'} ${activeRoll.side}`}>
+                <span className="d4-shape" aria-hidden="true">▲</span>
+                <strong className="d4-num">{val}</strong>
+                <small>
+                  {activeRoll.kind === 'Initiative'
+                    ? idx === 0
+                      ? 'US D4'
+                      : 'PRC D4'
+                    : activeRoll.dice.length > 1
+                      ? kept
+                        ? 'Kept'
+                        : 'Dropped'
+                      : '1D4'}
+                </small>
+              </div>
+            );
+          })}
+          {activeRoll.bonus !== 0 && (
+            <div className="d4-bonus">
+              <strong>+{activeRoll.bonus}</strong>
+              <small>Bonus</small>
+            </div>
+          )}
+        </div>
+
+        <div className="dice-details">
+          <div className="dice-header-row">
+            <span className={`roll-verdict ${activeRoll.success === true ? 'pass' : activeRoll.success === false ? 'fail' : 'info'}`}>
+              {activeRoll.success === true
+                ? `✓ ${activeRoll.kind === 'Acquire' ? 'ACQUIRED' : activeRoll.kind === 'Shoot' ? 'HIT' : 'SUCCESS'}`
+                : activeRoll.success === false
+                  ? `✗ ${activeRoll.kind === 'Shoot' ? 'MISSED' : 'FAILED'}`
+                  : `◈ ${activeRoll.kind.toUpperCase()}`}
+            </span>
+            <strong className="dice-actor">{activeRoll.actor}</strong>
+            {activeRoll.target && <span className="dice-target">→ {activeRoll.target}</span>}
+            <span className="dice-mode-tag">{activeRoll.mode}</span>
+          </div>
+
+          <div className="dice-formula-row">
+            <code className="dice-formula">{activeRoll.comparison}</code>
+            <span className="dice-outcome-text">{activeRoll.outcome}</span>
+          </div>
+
+          <ul className="dice-checks" aria-label="Validated card requirements">
+            {activeRoll.checks.map((chk, idx) => (
+              <li key={idx}>{chk}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      {recent.length > 1 && (
+        <div className="dice-history-strip" aria-label="Recent dice rolls">
+          <span className="muted">Recent rolls:</span>
+          {recent.map(r => (
+            <button
+              key={r.id}
+              type="button"
+              className={`dice-pill ${r.id === activeRoll.id ? 'active' : ''} ${r.success === true ? 'pass' : r.success === false ? 'fail' : 'info'}`}
+              onClick={() => onInspect(r.id === recent[0].id ? '' : r.id)}
+            >
+              {r.side} {r.kind} [{r.dice.join(',')}] {r.success === true ? '✓' : r.success === false ? '✗' : '◈'}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
 
 export default function OfficialGame({
   human,
@@ -65,6 +175,7 @@ export default function OfficialGame({
   const [dragOverZone, setDragOverZone] = useState<number | null>(null);
   const [dragOverTarget, setDragOverTarget] = useState<string>('');
   const [dragBoardEnabler, setDragBoardEnabler] = useState(false);
+  const [inspectedRollId, setInspectedRollId] = useState('');
 
   const viewer = s.cpu ? s.human : s.active;
   const turnKey = [s.ato, s.turn, s.active].join('-');
@@ -89,6 +200,7 @@ export default function OfficialGame({
       const n = f(s);
       U(p => [...p.slice(-29), s]);
       set(n);
+      setInspectedRollId('');
       M('');
     } catch (e) {
       M(String(e));
@@ -291,6 +403,64 @@ export default function OfficialGame({
       advantage: adv,
       disadvantage: dis,
     });
+  };
+
+  // Resolve which friendly token executes an on-card Acquire / Shoot button click
+  const resolveAcquirerForTarget = (targetId: string): Token | undefined => {
+    if (!canAct) return undefined;
+    if (token) return canTokenAcquireTarget(token.id, targetId) ? token : undefined;
+    return s.tokens
+      .filter(ft => ft.side === s.active && !ft.destroyed && canTokenAcquireTarget(ft.id, targetId))
+      .sort((a, b) => spec(b).bonus - spec(a).bonus || spec(b).acquireRolls - spec(a).acquireRolls)[0];
+  };
+
+  const resolveShooterForTarget = (targetId: string): Token | undefined => {
+    if (!canAct) return undefined;
+    const isSite = targetId.startsWith('base:') || targetId.startsWith('squad:');
+    const tt = isSite ? undefined : s.tokens.find(t => t.id === targetId);
+    const autoW: 'air' | 'surface' = isSite ? 'surface' : tt && spec(tt).kind === 'air' ? 'air' : 'surface';
+    if (token) return canTokenShootTarget(token.id, targetId) ? token : undefined;
+    return s.tokens
+      .filter(ft => ft.side === s.active && !ft.destroyed && canTokenShootTarget(ft.id, targetId))
+      .sort((a, b) => (spec(a)[autoW]?.hit ?? 9) - (spec(b)[autoW]?.hit ?? 9))[0];
+  };
+
+  const executeDirectAcquire = (acquirer: Token, targetTok: Token) => {
+    S(acquirer.id);
+    Q(0);
+    selectTarget(targetTok.id);
+    update(n =>
+      act(n, {
+        kind: 'acquire',
+        token: acquirer.id,
+        target: targetTok.id,
+        advantage: adv,
+        disadvantage: dis,
+      }),
+    );
+  };
+
+  const executeDirectShoot = (shooter: Token, targetId: string) => {
+    const isSite = targetId.startsWith('base:') || targetId.startsWith('squad:');
+    const tt = isSite ? undefined : s.tokens.find(t => t.id === targetId);
+    const autoW: 'air' | 'surface' = isSite ? 'surface' : tt && spec(tt).kind === 'air' ? 'air' : 'surface';
+    const targetProxy = tt || { ...shooter, side: enemy, band: enemy === 'US' ? 0 : 6 };
+    const defs = missileDefenders(s, shooter, targetProxy);
+    const defId = defs.some(d => d.id === defense) ? defense : undefined;
+    S(shooter.id);
+    Q(0);
+    selectTarget(targetId);
+    update(n =>
+      act(n, {
+        kind: 'shoot',
+        token: shooter.id,
+        target: targetId,
+        weapon: autoW,
+        defense: defId,
+        advantage: adv,
+        disadvantage: dis,
+      }),
+    );
   };
 
   const enablerBlocked = (id: number) =>
@@ -570,6 +740,13 @@ export default function OfficialGame({
                     <p>
                       The initiative winner gets the cyber roll and intel advantage in ATO 1. In ATO 2 the original second side goes first. Each side must keep at least one enabler hidden.
                     </p>
+                    {s.rolls.length > 0 && (
+                      <DiceValidationTray
+                        rolls={s.rolls}
+                        inspectedId={inspectedRollId}
+                        onInspect={setInspectedRollId}
+                      />
+                    )}
                     <button className="primary" onClick={() => update(playIntel)}>
                       Roll intel & begin ATO
                     </button>
@@ -813,6 +990,13 @@ export default function OfficialGame({
                       </section>
                     )}
 
+                    {/* 3B. Live D4 Dice & Card Requirement Validation Tray */}
+                    <DiceValidationTray
+                      rolls={s.rolls}
+                      inspectedId={inspectedRollId}
+                      onInspect={setInspectedRollId}
+                    />
+
                     {/* 4. Interactive Range-Band Tabletop Board (Drag & Drop + Live Highlights) */}
                     <section className="panel board-panel">
                       <div className="section-title">
@@ -896,11 +1080,9 @@ export default function OfficialGame({
 
                           const baseSide: Side | null = b === 0 ? 'US' : b === 6 ? 'PRC' : null;
                           const baseTargetId = baseSide ? `base:${baseSide}` : '';
-                          const baseShootable =
-                            !!baseSide &&
-                            baseSide === enemy &&
-                            !!token &&
-                            canTokenShootTarget(token.id, baseTargetId);
+                          const baseShooter =
+                            baseSide && baseSide === enemy ? resolveShooterForTarget(baseTargetId) : undefined;
+                          const baseShootable = !!baseShooter;
 
                           return (
                             <div
@@ -973,14 +1155,9 @@ export default function OfficialGame({
 
                               {/* Airbase Status / Strike Target Chip in Band 0 and Band 6 */}
                               {baseSide && (
-                                <button
-                                  type="button"
+                                <div
                                   className={`base-chip ${baseSide} ${target === baseTargetId ? 'targeted' : ''} ${dragOverTarget === baseTargetId ? 'drop-hover' : ''}`}
                                   data-target-state={baseShootable ? 'shootable' : undefined}
-                                  disabled={baseSide !== enemy}
-                                  onClick={() => {
-                                    if (baseSide === enemy) selectTarget(baseTargetId);
-                                  }}
                                   onDragOver={e => {
                                     if (
                                       baseSide === enemy &&
@@ -998,34 +1175,42 @@ export default function OfficialGame({
                                   }}
                                   onDrop={e => {
                                     const item = parseDragPayload(e);
+                                    const draggedShooter =
+                                      item?.type === 'token' ? s.tokens.find(x => x.id === item.tokenId) : undefined;
                                     if (
                                       baseSide === enemy &&
-                                      item?.type === 'token' &&
-                                      canTokenShootTarget(item.tokenId, baseTargetId)
+                                      draggedShooter &&
+                                      canTokenShootTarget(draggedShooter.id, baseTargetId)
                                     ) {
                                       e.preventDefault();
                                       e.stopPropagation();
                                       clearDrag();
-                                      S(item.tokenId);
-                                      selectTarget(baseTargetId);
-                                      update(n =>
-                                        act(n, {
-                                          kind: 'shoot',
-                                          token: item.tokenId,
-                                          target: baseTargetId,
-                                          weapon: 'surface',
-                                          advantage: adv,
-                                          disadvantage: dis,
-                                        }),
-                                      );
+                                      executeDirectShoot(draggedShooter, baseTargetId);
                                     }
                                   }}
                                 >
-                                  <span>{baseSide} Airbase</span>
-                                  <small>
-                                    Dmg {s.baseDamage[baseSide]}/3{baseShootable ? ' · ⚡ Strike in range' : ''}
-                                  </small>
-                                </button>
+                                  <button
+                                    type="button"
+                                    className="piece-select-btn"
+                                    disabled={baseSide !== enemy}
+                                    onClick={() => {
+                                      if (baseSide === enemy) selectTarget(baseTargetId);
+                                    }}
+                                  >
+                                    <span>{baseSide} Airbase</span>
+                                    <small>Dmg {s.baseDamage[baseSide]}/3</small>
+                                  </button>
+                                  {baseShooter && (
+                                    <button
+                                      type="button"
+                                      className="piece-action-btn shoot"
+                                      onClick={() => executeDirectShoot(baseShooter, baseTargetId)}
+                                    >
+                                      ⚡ Shoot Base ({spec(baseShooter).surface!.hit}+
+                                      {!selectedToken ? ` · ${spec(baseShooter).name}` : ''})
+                                    </button>
+                                  )}
+                                </div>
                               )}
 
                               <div className="pieces">
@@ -1042,13 +1227,19 @@ export default function OfficialGame({
                                       (t.place === 'board' ||
                                         t.place === 'standoff' ||
                                         (spec(t).kind === 'ground' && t.place === 'base'));
-                                    const acquirable =
-                                      !isFriendly && !!token && canTokenAcquireTarget(token.id, t.id);
-                                    const shootable =
-                                      !isFriendly && !!token && canTokenShootTarget(token.id, t.id);
+                                    const acquirer = !isFriendly ? resolveAcquirerForTarget(t.id) : undefined;
+                                    const shooter = !isFriendly ? resolveShooterForTarget(t.id) : undefined;
+                                    const acquirable = !!acquirer;
+                                    const shootable = !!shooter;
+                                    const autoWeaponKey: 'air' | 'surface' =
+                                      spec(t).kind === 'air' ? 'air' : 'surface';
+                                    const neededAcquireRoll = acquirer
+                                      ? Math.max(1, spec(t).av - spec(acquirer).bonus)
+                                      : 0;
+                                    const neededShootRoll = shooter ? spec(shooter)[autoWeaponKey]?.hit ?? 0 : 0;
 
                                     return (
-                                      <button
+                                      <div
                                         key={t.id}
                                         draggable={canDragToken}
                                         onDragStart={e => {
@@ -1079,44 +1270,21 @@ export default function OfficialGame({
                                         }}
                                         onDrop={e => {
                                           const item = parseDragPayload(e);
-                                          if (!isFriendly && item?.type === 'token') {
-                                            if (canTokenShootTarget(item.tokenId, t.id)) {
-                                              e.preventDefault();
-                                              e.stopPropagation();
-                                              const shooter = s.tokens.find(x => x.id === item.tokenId)!;
-                                              const autoW: 'air' | 'surface' =
-                                                spec(t).kind === 'air' ? 'air' : 'surface';
-                                              const defs = missileDefenders(s, shooter, t);
-                                              const defId = defs.some(d => d.id === defense) ? defense : undefined;
-                                              clearDrag();
-                                              S(item.tokenId);
-                                              selectTarget(t.id);
-                                              update(n =>
-                                                act(n, {
-                                                  kind: 'shoot',
-                                                  token: item.tokenId,
-                                                  target: t.id,
-                                                  weapon: autoW,
-                                                  defense: defId,
-                                                  advantage: adv,
-                                                  disadvantage: dis,
-                                                }),
-                                              );
-                                            } else if (canTokenAcquireTarget(item.tokenId, t.id)) {
+                                          const draggedTok =
+                                            item?.type === 'token'
+                                              ? s.tokens.find(x => x.id === item.tokenId)
+                                              : undefined;
+                                          if (!isFriendly && draggedTok) {
+                                            if (canTokenShootTarget(draggedTok.id, t.id)) {
                                               e.preventDefault();
                                               e.stopPropagation();
                                               clearDrag();
-                                              S(item.tokenId);
-                                              selectTarget(t.id);
-                                              update(n =>
-                                                act(n, {
-                                                  kind: 'acquire',
-                                                  token: item.tokenId,
-                                                  target: t.id,
-                                                  advantage: adv,
-                                                  disadvantage: dis,
-                                                }),
-                                              );
+                                              executeDirectShoot(draggedTok, t.id);
+                                            } else if (canTokenAcquireTarget(draggedTok.id, t.id)) {
+                                              e.preventDefault();
+                                              e.stopPropagation();
+                                              clearDrag();
+                                              executeDirectAcquire(draggedTok, t);
                                             }
                                           }
                                         }}
@@ -1124,25 +1292,46 @@ export default function OfficialGame({
                                         data-target-state={
                                           shootable ? 'shootable' : acquirable ? 'acquirable' : undefined
                                         }
-                                        onClick={() => {
-                                          if (isFriendly) selectFriendlyToken(t.id);
-                                          else selectTarget(t.id);
-                                        }}
                                       >
-                                        <TokenArt unit={t.unit} concealed={!visible} />
-                                        {visible ? spec(t).name : 'Unacquired'}
-                                        <small>
-                                          {t.side} · {t.place} · {t.acquired ? 'visible' : 'face down'}
-                                          <br />
-                                          {isFriendly
-                                            ? `Move ${spec(t).move} · Ammo ${t.airAmmo > 10 ? '∞' : t.airAmmo}/${t.surfaceAmmo > 10 ? '∞' : t.surfaceAmmo}`
-                                            : `AV ${spec(t).av}`}
-                                        </small>
-                                        {shootable && <span className="piece-badge shoot">⚡ Shoot</span>}
-                                        {!shootable && acquirable && (
-                                          <span className="piece-badge acquire">◎ Acquire</span>
+                                        <button
+                                          type="button"
+                                          className="piece-select-btn"
+                                          onClick={() => {
+                                            if (isFriendly) selectFriendlyToken(t.id);
+                                            else selectTarget(t.id);
+                                          }}
+                                        >
+                                          <TokenArt unit={t.unit} concealed={!visible} />
+                                          <span>{visible ? spec(t).name : 'Unacquired'}</span>
+                                          <small>
+                                            {t.side} · {t.place} · {t.acquired ? 'visible' : 'face down'}
+                                            <br />
+                                            {isFriendly
+                                              ? `Move ${spec(t).move} · Ammo ${t.airAmmo > 10 ? '∞' : t.airAmmo}/${t.surfaceAmmo > 10 ? '∞' : t.surfaceAmmo}`
+                                              : `AV ${spec(t).av}`}
+                                          </small>
+                                        </button>
+                                        {shootable && shooter && (
+                                          <button
+                                            type="button"
+                                            className="piece-action-btn shoot"
+                                            onClick={() => executeDirectShoot(shooter, t.id)}
+                                          >
+                                            ⚡ Shoot ({neededShootRoll}+
+                                            {!selectedToken ? ` · ${spec(shooter).name}` : ''})
+                                          </button>
                                         )}
-                                      </button>
+                                        {!shootable && acquirable && acquirer && (
+                                          <button
+                                            type="button"
+                                            className="piece-action-btn acquire"
+                                            onClick={() => executeDirectAcquire(acquirer, t)}
+                                          >
+                                            ◎ Acquire ({neededAcquireRoll}+
+                                            {!selectedToken ? ` · ${spec(acquirer).name}` : ''})
+                                          </button>
+                                        )}
+                                      </div>
                                     );
                                   })}
                               </div>
@@ -1513,8 +1702,8 @@ export default function OfficialGame({
                       <div className="cards">
                         {enemySquadrons.map((q, i) => {
                           const squadTargetId = `squad:${q.card}`;
-                          const canStrikeSquad =
-                            q.damage < 2 && !!selectedToken && canTokenShootTarget(selectedToken.id, squadTargetId);
+                          const squadShooter = q.damage < 2 ? resolveShooterForTarget(squadTargetId) : undefined;
+                          const canStrikeSquad = !!squadShooter;
                           return (
                             <article
                               key={q.card}
@@ -1537,16 +1726,24 @@ export default function OfficialGame({
                                 Damage {q.damage}/2 · {q.activated ? 'Activated' : 'Inactive'}
                               </p>
                               {s.phase === 'play' && q.damage < 2 && (
-                                <button
-                                  onClick={() => selectTarget(squadTargetId)}
-                                  className={canStrikeSquad ? 'primary' : ''}
-                                >
-                                  {target === squadTargetId
-                                    ? 'Targeted'
-                                    : canStrikeSquad
-                                      ? '⚡ Target squadron (in range)'
-                                      : 'Select as strike target'}
-                                </button>
+                                <div className="row">
+                                  {canStrikeSquad && squadShooter && (
+                                    <button
+                                      type="button"
+                                      className="primary"
+                                      onClick={() => executeDirectShoot(squadShooter, squadTargetId)}
+                                    >
+                                      ⚡ Shoot ({spec(squadShooter).surface!.hit}+
+                                      {!selectedToken ? ` · ${spec(squadShooter).name}` : ''})
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => selectTarget(squadTargetId)}
+                                  >
+                                    {target === squadTargetId ? 'Targeted' : 'Select target'}
+                                  </button>
+                                </div>
                               )}
                             </article>
                           );

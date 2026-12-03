@@ -94,3 +94,35 @@ test('contingency location attack does not splash exploding damage to other cont
   assert.equal(s.squadrons.find(q => q.card === 6)!.damage, 0);
   assert.equal(s.pending, null);
 });
+
+test('rolls log records D4 dice, modifiers, thresholds, and card requirement checks', () => {
+  let s = play();
+  s = activate(s, 5, 1); // US F-22 (+1 acquire bonus, air hit 2+)
+  s = endOfficialTurn(s);
+  s = activate(s, 62, 5); // PRC J-20B (AV 4)
+  s = endOfficialTurn(s);
+  const f22 = s.tokens[0].id;
+  const j20 = s.tokens[4].id;
+  s = act(s, { kind: 'move', token: f22, band: 3 });
+  s = act(s, { kind: 'acquire', token: f22, target: j20 }, () => 0.5); // D4 = 3; 3 + 1 = 4 >= AV 4
+  const acqRoll = s.rolls.at(-1)!;
+  assert.equal(acqRoll.kind, 'Acquire');
+  assert.deepEqual(acqRoll.dice, [3]);
+  assert.equal(acqRoll.bonus, 1);
+  assert.equal(acqRoll.total, 4);
+  assert.equal(acqRoll.threshold, 4);
+  assert.equal(acqRoll.success, true);
+  assert.ok(acqRoll.checks.some(c => c.includes('Acquire Range 2')));
+
+  s.tokens[4].band = 4;
+  let idx = 0;
+  s = act(s, { kind: 'shoot', token: f22, target: j20, weapon: 'air', advantage: true }, () => [0, 0.99][idx++]);
+  const shootRoll = s.rolls.at(-1)!;
+  assert.equal(shootRoll.kind, 'Shoot');
+  assert.deepEqual(shootRoll.dice, [1, 4]);
+  assert.equal(shootRoll.mode, 'Advantage');
+  assert.equal(shootRoll.picked, 4);
+  assert.equal(shootRoll.threshold, 2);
+  assert.equal(shootRoll.success, true);
+  assert.ok(shootRoll.checks.some(c => c.includes('ammo preserved')));
+});
