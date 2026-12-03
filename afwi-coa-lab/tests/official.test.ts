@@ -80,3 +80,17 @@ test('enablers reject zero-effect plays and standoff activation ignores non-1..5
   assert.equal(s.tokens.at(-1)!.place, 'standoff');
   assert.equal(s.tokens.at(-1)!.band, 0);
 });
+
+test('contingency location attack does not splash exploding damage to other contingency squadrons', () => {
+  let s = play();
+  s.squadrons.find(q => q.card === 5)!.location = 'contingency';
+  s.squadrons.find(q => q.card === 6)!.location = 'contingency';
+  s.pending = { side: 'US', location: 'contingency', amount: 4, card: 5 };
+  assert.throws(() => allocateDamage(s, 'squad:6'), /no splash/);
+  s = allocateDamage(s, 'squad:5');
+  assert.equal(s.pending!.amount, 3);
+  s = allocateDamage(s, 'squad:5');
+  assert.equal(s.squadrons.find(q => q.card === 5)!.damage, 2);
+  assert.equal(s.squadrons.find(q => q.card === 6)!.damage, 0);
+  assert.equal(s.pending, null);
+});
