@@ -124,3 +124,34 @@
   .turn-panels-grid { grid-template-columns: 1fr; }
   .turn-finish-actions { width: 100%; justify-content: flex-end; }
 }
+
+/* Hover / focus / tap magnified card & token preview */
+.magnifiable-art { cursor: zoom-in; }
+.card-zoom-btn { position: absolute; top: .3rem; right: .3rem; z-index: 2; padding: .15rem .35rem; min-width: 26px; min-height: 26px; font-size: .75rem; line-height: 1; border-radius: 5px; background: #0a1622cc; border: 1px solid #4e6b82; opacity: 0; transition: opacity 120ms ease-out; }
+.magnifiable-art:hover .card-zoom-btn, .magnifiable-art:focus-within .card-zoom-btn { opacity: 1; }
+@media (hover: none) { .card-zoom-btn { opacity: .9; } }
+
+.card-magnifier { position: fixed; z-index: 60; background: #0e1b28f7; border: 2px solid #6ee0d1; border-radius: 10px; padding: .75rem; box-shadow: 0 22px 60px #000c; color: #e6f1f8; backdrop-filter: blur(6px); pointer-events: auto; }
+.card-magnifier.PRC { border-color: #ff9aac; }
+.magnifier-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .74rem; color: #9fc0d6; letter-spacing: .04rem; margin-bottom: .5rem; }
+.magnifier-close { padding: .1rem .45rem; font-size: 1rem; line-height: 1.1; min-width: 26px; min-height: 26px; }
+.magnifier-image-frame { background: #08111a; border-radius: 6px; padding: .35rem; display: grid; place-items: center; }
+.magnifier-image-frame img { display: block; width: 100%; max-height: min(430px, 62vh); object-fit: contain; border-radius: 4px; }
+.magnifier-image-frame.token-frame { background: #f7f7f4; padding: .6rem; }
+.magnifier-image-frame.token-frame img { max-height: 190px; }
+.magnifier-meta { margin-top: .6rem; display: flex; flex-direction: column; gap: .3rem; }
+.magnifier-meta strong { font-size: .98rem; color: #ffffff; }
+.magnifier-meta p { font-size: .84rem; color: #cde0ec; margin: 0; line-height: 1.45; }
+.magnifier-meta small { font-size: .75rem; color: #8de9dc; }
+
+.intel-strip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.intel-card-chip { padding: .2rem .5rem; font-size: .75rem; border-radius: 999px; background: #162a3d; border: 1px solid #486985; color: #d8ecfa; cursor: zoom-in; }
+.intel-card-chip.PRC { background: #311d28; border-color: #824d63; color: #ffd4dc; }
+.bid-card-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .card-magnifier { animation: magnifier-in 120ms ease-out both; }
+}
+@keyframes magnifier-in {
+  from { opacity: 0; scale: 0.96; }
+}

@@ -9,7 +9,7 @@ import {
   type OfficialState, type OAction, type Token,
 } from './official-engine';
 import { SetupWizard, SetupProgress } from './SetupWizard';
-import { CardArt, SquadBack, TokenArt } from './CardArt';
+import { CardArt, CardMagnifierProvider, CardPreviewChip, SquadBack, TokenArt } from './CardArt';
 import { ArtworkProvider, ArtworkManager } from './ArtworkLibrary';
 
 const KEY = 'afwi-sos-sourced-v2';
@@ -371,6 +371,7 @@ export default function OfficialGame({
 
   return (
     <ArtworkProvider>
+      <CardMagnifierProvider>
       <header>
         <div className="brand">
           <span className="mark">◈</span>
@@ -496,14 +497,17 @@ export default function OfficialGame({
                     {s.decks[s.human]
                       .filter(id => card(id).kind === 'Enabler')
                       .map(id => (
-                        <label className="deck-option" key={id}>
-                          <input
-                            type="checkbox"
-                            checked={bid.includes(id)}
-                            onChange={e => Bid(e.target.checked ? [...bid, id] : bid.filter(x => x !== id))}
-                          />
-                          #{id} {card(id).name}
-                        </label>
+                        <div className="deck-option bid-card-row" key={id}>
+                          <label className="inline-check">
+                            <input
+                              type="checkbox"
+                              checked={bid.includes(id)}
+                              onChange={e => Bid(e.target.checked ? [...bid, id] : bid.filter(x => x !== id))}
+                            />
+                            #{id} {card(id).name} — <span className="muted">{card(id).description}</span>
+                          </label>
+                          <CardPreviewChip card={card(id)} />
+                        </div>
                       ))}
                     {!s.cpu && (
                       <>
@@ -511,16 +515,19 @@ export default function OfficialGame({
                         {s.decks[other(s.human)]
                           .filter(id => card(id).kind === 'Enabler')
                           .map(id => (
-                            <label className="deck-option" key={id}>
-                              <input
-                                type="checkbox"
-                                checked={otherBid.includes(id)}
-                                onChange={e =>
-                                  OtherBid(e.target.checked ? [...otherBid, id] : otherBid.filter(x => x !== id))
-                                }
-                              />
-                              #{id} {card(id).name}
-                            </label>
+                            <div className="deck-option bid-card-row" key={id}>
+                              <label className="inline-check">
+                                <input
+                                  type="checkbox"
+                                  checked={otherBid.includes(id)}
+                                  onChange={e =>
+                                    OtherBid(e.target.checked ? [...otherBid, id] : otherBid.filter(x => x !== id))
+                                  }
+                                />
+                                #{id} {card(id).name} — <span className="muted">{card(id).description}</span>
+                              </label>
+                              <CardPreviewChip card={card(id)} />
+                            </div>
                           ))}
                       </>
                     )}
@@ -1447,9 +1454,11 @@ export default function OfficialGame({
                         <h3 id="step-enablers-heading">
                           Step 3 · {s.cpu ? s.human : s.active} Enabler Hand (Optional · 1 per turn)
                         </h3>
-                        <span className="muted">
+                        <span className="muted intel-strip">
                           Intel revealed to {viewer}:{' '}
-                          {s.intelSeen[viewer].map(id => `#${id} ${card(id).name}`).join(', ') || 'None'}
+                          {s.intelSeen[viewer].length
+                            ? s.intelSeen[viewer].map(id => <CardPreviewChip key={id} card={card(id)} />)
+                            : 'None'}
                         </span>
                       </div>
                       <div className="cards">
@@ -1836,6 +1845,7 @@ export default function OfficialGame({
         SOS source-backed rules · v0.2 assisted{' '}
         <span>Bundled card and token artwork · Local storage · No external AI service</span>
       </footer>
+      </CardMagnifierProvider>
     </ArtworkProvider>
   );
 }
