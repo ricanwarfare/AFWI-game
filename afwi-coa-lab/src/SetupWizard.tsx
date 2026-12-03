@@ -1,0 +1,151 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { automatedCards, officialCards, units, type OfficialCard, type Side } from './official-data';
+import { card, deckErrors, other, type OfficialState } from './official-engine';
+import { CardArt } from './CardArt';
+
+const stepNames = ['Match', 'Squadrons', 'Enablers', 'Review', 'Initiative', 'Intel'];
+
+export function SetupProgress({ step, ato }: { step: number; ato: 1 | 2 }) {
+  return (
+    <ol className="setup-progress" aria-label="Setup progress">
+      {stepNames.map((name, index) => (
+        ato === 2 && [0, 4].includes(index) ? null :
+        <li key={name} data-status={step > index ? 'done' : step === index ? 'current' : 'upcoming'}
+          aria-current={step === index ? 'step' : undefined}>{name}</li>
+      ))}
+    </ol>
+  );
+}
+
+type WizardProps = {
+  state: OfficialState;
+  edit: (change: (draft: OfficialState) => void) => void;
+  prepare: () => void;
+};
+
+export function SetupWizard({ state, edit, prepare }: WizardProps) {
+  const [step, setStep] = useState(state.ato === 1 ? 0 : 1);
+  const [side, setSide] = useState<Side>(state.human);
+  const [filter, setFilter] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const hasNavigated = useRef(false);
+  useEffect(() => {
+    if (hasNavigated.current) heading.current?.focus();
+  }, [step]);
+
+  function go(next: number) {
+    hasNavigated.current = true;
+    setSide(state.human);
+    setFilter('');
+    setStep(next);
+  }
+
+  const firstStep = state.ato === 1 ? 0 : 1;
+  const kind = step === 1 ? 'Squadron' : 'Enabler';
+  const sides = [state.human, other(state.human)];
+  const unavailable = (id: number) => state.spent.includes(id) || state.destroyedSquadrons.includes(id);
+  const selected = (faction: Side, type: string) => state.decks[faction].filter(id => card(id)?.kind === type);
+  const errors = sides.flatMap(faction => deckErrors(state, faction).map(error => `${faction} · ${error}`));
+  const validSquadrons = sides.every(faction => {
+    const ids = selected(faction, 'Squadron');
+    return ids.length >= 3 && ids.length <= 4 && ids.every(id => !unavailable(id));
+  });
+  const validEnablers = sides.every(faction => {
+    const ids = selected(faction, 'Enabler');
+    return ids.length <= 6 && ids.every(id => !unavailable(id));
+  });
+
+  function toggle(entry: OfficialCard) {
+    edit(draft => {
+      const deck = draft.decks[entry.faction];
+      draft.decks[entry.faction] = deck.includes(entry.id) ? deck.filter(id => id !== entry.id) : [...deck, entry.id];
+    });
+  }
+
+  let content: ReactNode;
+  if (step === 0) {
+    content = (
+      <div className="setup-settings">
+        <label>Opponent<select value={state.cpu ? 'CPU' : 'Local player'} onChange={e => edit(draft => { draft.cpu = e.target.value === 'CPU'; })}>
+          <option>CPU</option><option>Local player</option>
+        </select></label>
+        <label>{state.cpu ? 'Your side' : 'First deck to configure'}<select value={state.human} onChange={e => edit(draft => { draft.human = e.target.value as Side; })}>
+          <option>US</option><option>PRC</option>
+        </select></label>
+        <label>Session timing<select value={state.mode} onChange={e => edit(draft => { draft.mode = e.target.value as OfficialState['mode']; })}>
+          <option>Practice</option><option>Competition</option>
+        </select></label>
+      </div>
+    );
+  } else if (step < 3) {
+    const picked = selected(side, kind);
+    const maximum = step === 1 ? 4 : 6;
+    const entries = officialCards.filter(entry => entry.faction === side && entry.kind === kind && (
+      `#${entry.id} ${entry.name}`.toLowerCase().includes(filter.trim().toLowerCase())
+    ));
+    content = (
+      <>
+        <p>{step === 1 ? 'Choose 3–4 squadrons per side.' : 'Choose up to 6 enablers per side.'} Starter choices are already selected where available.</p>
+        <div className="setup-picker-toolbar">
+          <div className="row" aria-label="Deck to edit">
+            {sides.map(faction => <button key={faction} aria-pressed={side === faction} onClick={() => { setSide(faction); setFilter(''); }}>
+              {faction}{state.cpu && faction !== state.human ? ' (CPU)' : ''} · {selected(faction, kind).length}/{maximum}
+            </button>)}
+          </div>
+          <label>Find a card<input type="search" value={filter} onChange={e => setFilter(e.target.value)} placeholder="Card name or number" /></label>
+        </div>
+        {state.cpu && side !== state.human && step === 2 && <p className="muted">The CPU plays enablers with automated effects.</p>}
+        <div className="setup-card-grid">
+          {entries.map(entry => {
+            const checked = picked.includes(entry.id);
+            const locked = unavailable(entry.id);
+            const unit = units.find(unit => unit.id === entry.unit);
+            return (
+              <label className="setup-card-choice" key={entry.id} data-selected={checked}>
+                <CardArt card={entry} lazy />
+                <span className="choice-title"><input type="checkbox" checked={checked}
+                  disabled={!checked && (locked || picked.length >= maximum)}
+                  onChange={() => toggle(entry)} />{entry.name}</span>
+                <small>{locked ? 'Unavailable this ATO' : unit ? `${unit.generate} × ${unit.name}` :
+                  automatedCards.has(entry.id) ? 'Automated effect' : 'Instructor ruling'} · #{entry.id}</small>
+              </label>
+            );
+          })}
+        </div>
+        {!entries.length && <p>No cards match your search.</p>}
+        {step === 1 && !validSquadrons && <p className="validation" role="status">Select 3–4 available squadrons for both US and PRC before continuing.</p>}
+        {step === 2 && !validEnablers && <p className="validation" role="status">Select at most 6 available enablers per side before continuing.</p>}
+      </>
+    );
+  } else {
+    content = (
+      <>
+        <p>{state.cpu ? `You play ${state.human} against the CPU.` : 'Two players share this device.'} {state.mode} timing · Attrition mission · Standard posture.</p>
+        <div className="official-decks">
+          {sides.map(faction => <section key={faction}>
+            <h4>{faction}{state.cpu && faction !== state.human ? ' (CPU)' : ''} deck</h4>
+            {['Squadron', 'Enabler'].map(type => <div key={type}>
+              <strong>{type === 'Squadron' ? 'Squadrons' : 'Enablers'}</strong>
+              <p>{selected(faction, type).map(id => `#${id} ${card(id).name}`).join(', ') || 'None'}</p>
+            </div>)}
+          </section>)}
+        </div>
+        {!!errors.length && <p className="validation" role="status">{errors.join(' · ')}</p>}
+      </>
+    );
+  }
+
+  return (
+    <section className="panel setup-wizard" aria-labelledby="setup-step-title">
+      <SetupProgress step={step} ato={state.ato} />
+      <h3 id="setup-step-title" tabIndex={-1} ref={heading}>{['Choose your match', 'Select squadrons', 'Select enablers', 'Review your setup'][step]}</h3>
+      {content}
+      <div className="setup-wizard-actions">
+        {step > firstStep && <button onClick={() => go(step - 1)}>Back</button>}
+        {step < 3 ? <button className="primary" disabled={step === 1 && !validSquadrons || step === 2 && !validEnablers}
+          onClick={() => go(step + 1)}>{['Choose squadrons', 'Choose enablers', 'Review setup'][step]}</button> :
+          <button className="primary" disabled={!!errors.length} onClick={prepare}>{state.ato === 1 ? 'Continue to initiative' : 'Continue to intel'}</button>}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,82 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import{officialCards,units}from'../src/official-data';
+import{officialInitial,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,type OfficialState}from'../src/official-engine';
+import { readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+function play():OfficialState{let s=prepareOfficial(officialInitial());s.phase='play';s.clock.atoDeadline=Date.now()+100000;s.clock.turnDeadline=Date.now()+100000;return s;}
+const four=()=>.99;
+test('source catalog has all numbered cards and real token values',()=>{assert.equal(officialCards.length,108);assert.equal(new Set(officialCards.map(c=>c.id)).size,108);assert.equal(officialCards.filter(c=>c.kind==='Squadron').length,20);assert.equal(officialCards.filter(c=>c.kind==='Enabler').length,68);assert.equal(units.find(u=>u.id==='US:F-22')!.av,4);assert.equal(units.find(u=>u.id==='US:F-16C')!.air!.hit,3);assert.equal(units.find(u=>u.id==='PRC:Long-Range ADA')!.air!.range,3)});
+test('bundled artwork contains every numbered card and token type',()=>{const root=fileURLToPath(new URL('../src/assets/',import.meta.url));const cards=readdirSync(`${root}cards`).filter(name=>name.endsWith('.jpg'));const tokens=readdirSync(`${root}tokens`).filter(name=>name.endsWith('.jpg'));assert.equal(cards.length,108);assert.deepEqual(cards.map(name=>Number(name.replace('.jpg',''))).sort((a,b)=>a-b),Array.from({length:108},(_,index)=>index+1));assert.equal(tokens.length,units.length)});
+test('squadron activation generates actual quantities and excludes MAS',()=>{let s=play();s=activate(s,5,1);assert.equal(s.tokens.length,4);assert.ok(s.tokens.every(t=>!t.acquired));assert.match(actionError(s,{kind:'move',token:s.tokens[0].id,band:2}),/activation/);assert.throws(()=>activate(s,6,1));s=endOfficialTurn(s);s=activate(s,62,5);assert.equal(s.tokens.length,8);assert.deepEqual(parseOfficial(JSON.stringify(s)),s)});
+test('MAS uses per-token ranges, stealth acquisition, single move/shoot and Winchester',()=>{let s=play();s=activate(s,5,1);s=endOfficialTurn(s);s=activate(s,62,5);s=endOfficialTurn(s);const own=s.tokens[0].id,enemy=s.tokens[4].id;s=act(s,{kind:'move',token:own,band:3});assert.throws(()=>act(s,{kind:'move',token:own,band:4}));s=act(s,{kind:'acquire',token:own,target:enemy},()=>.25);assert.equal(s.tokens[4].acquired,false);assert.throws(()=>act(s,{kind:'shoot',token:own,target:enemy}));s=endOfficialTurn(s);s=endOfficialTurn(s);s=act(s,{kind:'acquire',token:own,target:enemy},()=>.5);assert.equal(s.tokens[4].acquired,true);s.tokens[4].band=3;s=act(s,{kind:'shoot',token:own,target:enemy,weapon:'air'},()=>.25);assert.equal(s.tokens[4].destroyed,true);assert.equal(s.tokens[0].airAmmo,0);assert.equal(s.scores.US,0);assert.throws(()=>act(s,{kind:'shoot',token:own,target:enemy}));});
+test('per-ATO score tallies destroyed tokens once and two passes finish ATO',()=>{let s=play();s=activate(s,5,1);s.tokens[0].destroyed=true;s.tokens[0].place='graveyard';s=endOfficialTurn(s);s=endOfficialTurn(s,true);s=endOfficialTurn(s,true);assert.equal(s.phase,'score');assert.equal(s.scores.PRC,1);assert.equal(scoreATO(s).scores.PRC,1);const a2=nextOfficialATO(s);assert.equal(a2.ato,2);assert.equal(a2.active,'PRC');assert.equal(a2.cyber.US,1);assert.equal(a2.phase,'setup')});
+test('initiative bids return selected cards to future pool; intel keeps at least one hidden',()=>{let s=prepareOfficial(officialInitial());let i=0;s=initiativeRoll(s,{US:[19],PRC:[]},()=>[.99,0,.99][i++%3]);assert.equal(s.initiative,'US');assert.ok(!s.decks.US.includes(19));assert.ok(!s.spent.includes(19));s=playIntel(s,four);assert.ok(s.intelSeen.US.length<=s.decks.PRC.filter(id=>officialCards.find(c=>c.id===id)!.kind==='Enabler').length-1);assert.equal(s.phase,'play');});
+test('cyber wins at four; unknown card effects are blocked',()=>{let s=play();s.cyber.US=3;s=playEnabler(s,22,[],four);assert.equal(s.phase,'finished');assert.equal(s.winner,'US');s=play();s.decks.US.push(24);assert.throws(()=>playEnabler(s,24,[]),/instructor/)});
+test('base attack rolls normal damage and pauses for allocation',()=>{let s=play();s.decks.US=[2,5,6];s.squadrons.push({card:2,side:'US',location:'base',damage:0,activated:false});s=activate(s,2,1);s=endOfficialTurn(s);s=endOfficialTurn(s);s.tokens[0].band=1;let i=0;s=act(s,{kind:'shoot',token:s.tokens[0].id,target:'base:PRC',weapon:'surface',advantage:true},()=>[.99,.99,.25][i++]);assert.equal(s.pending!.amount,2);assert.equal(s.tokens[0].surfaceAmmo,1);s=allocateDamage(s,'base');assert.equal(s.baseDamage.PRC,1);s=allocateDamage(s,'squad:60');assert.equal(s.pending,null);assert.equal(s.squadrons.find(q=>q.card===60)!.damage,1)});
+test('ATO clock expiry gives second side a final turn and ends on its completion',()=>{let s=play();s.clock.atoDeadline=10;s.clock.turnDeadline=99999;s=tickOfficial(s,11);assert.equal(s.clock.finalSide,'PRC');s=endOfficialTurn(s);assert.equal(s.phase,'play');assert.equal(s.active,'PRC');s=endOfficialTurn(s);assert.equal(s.phase,'score')});
+test('CPU uses the same activation and MAS validators, with no fixed turn cap',()=>{let s=play();s.active='PRC';s=officialCPU(s,four);assert.equal(s.active,'US');assert.equal(s.tokens.filter(t=>t.side==='PRC').length,4);assert.ok(s.history.some(x=>x.includes('activated #60')));s.active='PRC';s.turn=40;s=officialCPU(s,four);assert.equal(s.phase,'play');assert.equal(s.turn,41);s.paused=true;s.active='PRC';assert.deepEqual(officialCPU(s),s)});
+test('official save parser rejects malformed tokens and preserves source state',()=>{const s=play();assert.deepEqual(parseOfficial(JSON.stringify(s)),s);assert.throws(()=>parseOfficial(JSON.stringify({...s,tokens:[{id:'bad',unit:'unknown'}]})));assert.throws(()=>parseOfficial(JSON.stringify({...s,cyber:{US:99,PRC:1}})))});
+
+test('destroying an inactive squadron removes its full available token complement',()=>{let s=play();s.pending={side:'PRC',location:'base',amount:2};s=allocateDamage(s,'squad:60');s=allocateDamage(s,'squad:60');assert.equal(s.tokens.filter(t=>t.squadron===60&&t.destroyed).length,4);assert.equal(s.losses['PRC:J-10'],4);s.phase='score';s=scoreATO(s);assert.equal(s.scores.US,6)});
+test('AEW gets two attempts from one token; no third acquire',()=>{let s=play();s.squadrons.push({card:4,side:'US',location:'base',damage:0,activated:false});s=activate(s,4,1);s=endOfficialTurn(s);s=activate(s,62,5);s=endOfficialTurn(s);s.tokens[0].band=3;const a={kind:'acquire' as const,token:s.tokens[0].id,target:s.tokens[1].id};s=act(s,a,()=>0);assert.equal(s.tokens[1].acquired,false);assert.equal(s.use.acquireRemaining,1);s=act(s,a,()=>.25);assert.equal(s.tokens[1].acquired,true);assert.equal(s.use.acquireRemaining,0);assert.throws(()=>act(s,{...a,target:s.tokens[2].id},four))});
+
+import{resolveEnablerAcquisition,officialWorksheet,instructorGenerate}from'../src/official-engine';
+test('acquisition enablers resolve their full rolled capacity after the roll',()=>{let s=play();s=activate(s,5,1);s=endOfficialTurn(s);s=activate(s,62,5);s=endOfficialTurn(s);s=playEnabler(s,21,[],four);assert.equal(s.pendingAcquire!.remaining,1);assert.throws(()=>act(s,{kind:'move',token:s.tokens[0].id,band:2}));s=resolveEnablerAcquisition(s,s.tokens[4].id);assert.equal(s.pendingAcquire,null);assert.equal(s.tokens[4].acquired,true);s=endOfficialTurn(s);s=playEnabler(s,70,[],four);assert.equal(s.tokens.filter(t=>t.side==='US'&&t.acquired).length,4);assert.equal(s.pendingAcquire,null)});
+test('source exports keep prepared deck choices; generated tokens respect stock',()=>{let s=prepareOfficial(officialInitial());assert.deepEqual(s.decksByATO['US-1'],s.decks.US);const text=officialWorksheet(s);assert.ok(text.includes('ATO 1'));assert.ok(text.includes('ATO 2'));assert.ok(text.includes('#5 90th Fighter Squadron'));s=instructorGenerate(s,'US:ADA',0,'#36, instructor confirmed');assert.equal(s.tokens.length,1);s=instructorGenerate(s,'US:ADA',0,'Second allowed stock token');assert.equal(s.tokens.length,2);assert.throws(()=>instructorGenerate(s,'US:ADA',0,'Stock exhausted'));assert.deepEqual(parseOfficial(JSON.stringify(s)),s)});
+
+import { deckErrors } from '../src/official-engine';
+test('initiative winner defaults to first side and cyber victory clears clocks', () => {
+  let s = prepareOfficial(officialInitial('PRC', false));
+  let idx = 0;
+  s = initiativeRoll(s, { US: [], PRC: [] }, () => [0, 0.99, 0][idx++]);
+  assert.equal(s.initiative, 'PRC');
+  assert.equal(s.first, 'PRC');
+  assert.equal(s.active, 'PRC');
+  s = playIntel(s, four);
+  s.cyber.PRC = 3;
+  s.decks.PRC.push(80);
+  s = playEnabler(s, 80, [], four);
+  assert.equal(s.phase, 'finished');
+  assert.equal(s.clock.atoDeadline, null);
+  assert.equal(s.clock.turnDeadline, null);
+});
+
+test('CPU engages ground units, relaunches returned fighters, and replenishes ATO 2 deck after squadron losses', () => {
+  let s = play();
+  s.squadrons = [{ card: 60, side: 'PRC', location: 'base', damage: 0, activated: true }];
+  s.tokens = [
+    { id: 'us-ada', unit: 'US:ADA', side: 'US', squadron: null, band: 0, place: 'base', acquired: false, airAmmo: 999, surfaceAmmo: 0, destroyed: false },
+    { id: 'prc-j10', unit: 'PRC:J-10', side: 'PRC', squadron: 60, band: 2, place: 'board', acquired: false, airAmmo: 1, surfaceAmmo: 1, destroyed: false },
+  ];
+  s.active = 'PRC';
+  s = officialCPU(s, four);
+  assert.equal(s.tokens.find(t => t.id === 'us-ada')!.destroyed, true);
+
+  let r = play();
+  r.squadrons = [{ card: 60, side: 'PRC', location: 'base', damage: 0, activated: true }];
+  r.tokens = [{ id: 'prc-ret', unit: 'PRC:J-10', side: 'PRC', squadron: 60, band: 6, place: 'base', acquired: false, airAmmo: 0, surfaceAmmo: 0, destroyed: false }];
+  r.active = 'PRC';
+  r = officialCPU(r, four);
+  assert.equal(r.tokens[0].place, 'board');
+  assert.equal(r.tokens[0].band, 5);
+  assert.equal(r.tokens[0].airAmmo, 1);
+
+  let a = play();
+  a.phase = 'score';
+  a.destroyedSquadrons = [60, 62, 63];
+  a.spent = [70, 71, 73, 90];
+  a = nextOfficialATO(a);
+  assert.deepEqual(deckErrors(a, 'PRC'), []);
+});
+
+test('enablers reject zero-effect plays and standoff activation ignores non-1..5 band', () => {
+  let s = play();
+  assert.throws(() => playEnabler(s, 21, []), /No unacquired enemy tokens/);
+  s.cyber.PRC = 0;
+  s.decks.US.push(33);
+  assert.throws(() => playEnabler(s, 33, []), /already 0/);
+  s.squadrons.push({ card: 2, side: 'US', location: 'base', damage: 0, activated: false });
+  s = activate(s, 2, 0, true);
+  assert.equal(s.tokens.at(-1)!.place, 'standoff');
+  assert.equal(s.tokens.at(-1)!.band, 0);
+});

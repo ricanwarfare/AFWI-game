@@ -1,0 +1,5 @@
+.DS_Store
+node_modules/
+dist/
+afwi-coa-lab/node_modules/
+afwi-coa-lab/dist/
