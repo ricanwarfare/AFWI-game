@@ -6,7 +6,10 @@ import {
   nextOfficialATO, finishOfficial, tickOfficial, officialCPU, parseOfficial,
   officialWorksheet, other, spec, card, missileDefenders, allocateDamage,
   dismissDamage, manualCard, resolveEnablerAcquisition, instructorGenerate,
-  type OfficialState, type OAction, type Token, type RollRecord,
+  hasBlockingWindow, effectiveAirRange, resolvePendingAttack, resolvePendingCardCancel,
+  resolvePendingRemove, resolvePendingDiscard, resolvePendingReaction,
+  ENABLER_SPAWN_UNIT, PURE_RESPONSE_CARDS, PLASSF_CARDS, cardAvailableInHand,
+  type OfficialState, type OAction, type Token, type RollRecord, type EnablerOptions,
 } from './official-engine';
 import { SetupWizard, SetupProgress } from './SetupWizard';
 import { CardArt, CardMagnifierProvider, CardPreviewChip, SquadBack, TokenArt } from './CardArt';
@@ -157,7 +160,6 @@ export default function OfficialGame({
   const [squad, Q] = useState(0);
   const [band, B] = useState(1);
   const [weapon, W] = useState<'air' | 'surface'>('air');
-  const [defense, Defense] = useState('');
   const [ruling, Ruling] = useState('');
   const [message, M] = useState('');
   const [view, V] = useState('Play');
@@ -176,9 +178,29 @@ export default function OfficialGame({
   const [dragOverTarget, setDragOverTarget] = useState<string>('');
   const [dragBoardEnabler, setDragBoardEnabler] = useState(false);
   const [inspectedRollId, setInspectedRollId] = useState('');
+  const [configuringEnabler, setConfiguringEnabler] = useState<number | null>(null);
 
-  const viewer = s.cpu ? s.human : s.active;
-  const turnKey = [s.ato, s.turn, s.active].join('-');
+  const responderSide: Side = s.pendingCardCancel
+    ? s.pendingCardCancel.cancellerSide
+    : s.pendingAttack
+      ? s.pendingAttack.declaredDefense === undefined
+        ? s.pendingAttack.defenderSide
+        : s.pendingAttack.attackerSide
+      : s.pendingDiscard
+        ? s.pendingDiscard.victimSide
+        : s.pendingReaction
+          ? s.pendingReaction.side
+          : s.active;
+  const viewer: Side = s.cpu ? s.human : responderSide;
+  const turnKey = [
+    s.ato,
+    s.turn,
+    responderSide,
+    s.pendingAttack ? `atk-${s.pendingAttack.declaredDefense ?? 'ask'}` : '',
+    s.pendingCardCancel ? `cc-${s.pendingCardCancel.cardId}` : '',
+    s.pendingDiscard ? 'disc' : '',
+    s.pendingReaction ? 'rx' : '',
+  ].join('-');
   const [revealedTurn, revealTurn] = useState('');
 
   useEffect(() => {
@@ -186,9 +208,9 @@ export default function OfficialGame({
     T('');
     Q(0);
     B(s.active === 'US' ? 1 : 5);
-    Defense('');
     Adv(false);
     Dis(false);
+    setConfiguringEnabler(null);
     setDragItem(null);
     setDragOverZone(null);
     setDragOverTarget('');
@@ -201,6 +223,7 @@ export default function OfficialGame({
       U(p => [...p.slice(-29), s]);
       set(n);
       setInspectedRollId('');
+      setConfiguringEnabler(null);
       M('');
     } catch (e) {
       M(String(e));
@@ -242,8 +265,10 @@ export default function OfficialGame({
     return () => clearInterval(id);
   }, []);
 
+  const blocking = hasBlockingWindow(s);
+
   useEffect(() => {
-    if (!s.cpu || s.paused || s.phase !== 'play' || s.active === s.human || s.pending || s.pendingAcquire) return;
+    if (!s.cpu || s.paused || s.phase !== 'play' || s.active === s.human || blocking) return;
     const id = setTimeout(() => {
       set(p => {
         try {
@@ -255,10 +280,10 @@ export default function OfficialGame({
       });
     }, 1000);
     return () => clearTimeout(id);
-  }, [s.cpu, s.paused, s.phase, s.active, s.turn, s.pending, s.pendingAcquire, s.human]);
+  }, [s.cpu, s.paused, s.phase, s.active, s.turn, blocking, s.human]);
 
-  const busy = s.cpu && s.active !== s.human;
-  const canAct = s.phase === 'play' && !busy && !s.pending && !s.pendingAcquire;
+  const busy = s.cpu && s.active !== s.human && !blocking;
+  const canAct = s.phase === 'play' && !(s.cpu && s.active !== s.human) && !blocking;
   const enemy = other(s.active);
 
   // Active token (either being dragged or clicked/selected)
@@ -278,11 +303,9 @@ export default function OfficialGame({
       ? targetToken || { ...selectedToken!, side: enemy, band: enemy === 'US' ? 0 : 6 }
       : undefined;
   const defenders = selectedToken && proxy ? missileDefenders(s, selectedToken, proxy) : [];
-  const activeDefense = defenders.some(d => d.id === defense) ? defense : '';
 
   const selectTarget = (nextTarget: string) => {
     T(nextTarget);
-    Defense('');
     if (nextTarget.startsWith('base:') || nextTarget.startsWith('squad:')) {
       W('surface');
     } else {
@@ -294,13 +317,11 @@ export default function OfficialGame({
   const selectFriendlyToken = (id: string) => {
     S(prev => (prev === id ? '' : id));
     Q(0);
-    Defense('');
   };
 
   const selectSquadron = (cardId: number) => {
     Q(prev => (prev === cardId ? 0 : cardId));
     S('');
-    Defense('');
   };
 
   const action = (kind: OAction['kind'], overrides?: Partial<OAction>): OAction => ({
@@ -310,7 +331,6 @@ export default function OfficialGame({
     band,
     standoff: false,
     weapon,
-    defense: activeDefense || undefined,
     advantage: adv,
     disadvantage: dis,
     ...overrides,
@@ -391,15 +411,11 @@ export default function OfficialGame({
     const isSite = targetId.startsWith('base:') || targetId.startsWith('squad:');
     const tt = isSite ? undefined : s.tokens.find(t => t.id === targetId);
     const autoWeapon: 'air' | 'surface' = isSite ? 'surface' : tt && spec(tt).kind === 'air' ? 'air' : 'surface';
-    const targetProxy = tt || { ...shooter, side: enemy, band: enemy === 'US' ? 0 : 6 };
-    const defs = missileDefenders(s, shooter, targetProxy);
-    const defId = defs.some(d => d.id === defense) ? defense : undefined;
     return !actionError(s, {
       kind: 'shoot',
       token: tokId,
       target: targetId,
       weapon: autoWeapon,
-      defense: defId,
       advantage: adv,
       disadvantage: dis,
     });
@@ -444,9 +460,6 @@ export default function OfficialGame({
     const isSite = targetId.startsWith('base:') || targetId.startsWith('squad:');
     const tt = isSite ? undefined : s.tokens.find(t => t.id === targetId);
     const autoW: 'air' | 'surface' = isSite ? 'surface' : tt && spec(tt).kind === 'air' ? 'air' : 'surface';
-    const targetProxy = tt || { ...shooter, side: enemy, band: enemy === 'US' ? 0 : 6 };
-    const defs = missileDefenders(s, shooter, targetProxy);
-    const defId = defs.some(d => d.id === defense) ? defense : undefined;
     S(shooter.id);
     Q(0);
     selectTarget(targetId);
@@ -456,22 +469,222 @@ export default function OfficialGame({
         token: shooter.id,
         target: targetId,
         weapon: autoW,
-        defense: defId,
         advantage: adv,
         disadvantage: dis,
       }),
     );
   };
 
-  const enablerBlocked = (id: number) =>
-    !canAct ||
-    s.used.includes(id) ||
-    s.spent.includes(id) ||
-    !automatedCards.has(id) ||
-    ([21, 83].includes(id) && s.cyber[s.active] <= 0) ||
-    ([21, 31, 70, 73, 83, 94].includes(id) &&
-      !s.tokens.some(t => !t.destroyed && t.side !== s.active && !t.acquired && (t.place !== 'base' || spec(t).kind === 'ground'))) ||
-    ([33, 82].includes(id) && s.cyber[enemy] <= 0);
+  const enablerStatus = (id: number): { blocked: boolean; note: string } => {
+    const c = card(id);
+    const side = c.faction;
+    const opp = other(side);
+    if (s.discarded.includes(id)) return { blocked: true, note: 'Discarded' };
+    if (s.used.includes(id)) return { blocked: true, note: 'Used this ATO' };
+    if (s.spent.includes(id)) return { blocked: true, note: 'Spent (1U)' };
+    if (!automatedCards.has(id)) return { blocked: true, note: 'Instructor adjudication' };
+    if ([11, 29, 32, 38, 39, 65, 79, 92, 93].includes(id)) {
+      return { blocked: true, note: 'Response · auto-prompts on trigger' };
+    }
+    if (!canAct || side !== s.active) {
+      return { blocked: true, note: c.use.includes('Resp') ? 'Response · auto-prompts on trigger' : 'Automated' };
+    }
+    if (!PURE_RESPONSE_CARDS.has(id) && id !== 13 && s.use.enabler) {
+      return { blocked: true, note: '1 enabler already played this turn' };
+    }
+    const oppBoard = s.tokens.filter(
+      t => !t.destroyed && t.side === opp && (t.place !== 'base' || spec(t).kind === 'ground'),
+    );
+    const oppUnacq = oppBoard.filter(t => !t.acquired);
+    if ([21, 24, 25, 34, 81, 83, 84].includes(id) && s.cyber[side] <= 0) {
+      return { blocked: true, note: 'Requires Cyber Rate ≥ 1' };
+    }
+    if ([23, 33, 82].includes(id) && s.cyber[opp] <= 0) {
+      return { blocked: true, note: 'Enemy Cyber 0 (auto-prompts to cancel)' };
+    }
+    if ([14, 21, 31, 70, 73, 83, 94, 98].includes(id) && !oppUnacq.length) {
+      return { blocked: true, note: 'No unacquired enemy tokens' };
+    }
+    if (
+      id === 72 &&
+      !oppUnacq.length &&
+      !(
+        s.tokens.some(t => t.side === side && !t.destroyed && spec(t).air && t.airAmmo > 0) &&
+        oppBoard.some(t => spec(t).kind === 'air')
+      )
+    ) {
+      return { blocked: true, note: 'Needs unacquired target or air combat' };
+    }
+    if ([43, 44, 77, 89].includes(id) && !oppBoard.some(t => spec(t).kind === 'ship' && t.place === 'board')) {
+      return { blocked: true, note: [43, 89].includes(id) ? 'No enemy ship (auto-prompts vs sub)' : 'No enemy ship on board' };
+    }
+    if ([25, 84].includes(id) && !oppBoard.some(t => spec(t).name.includes('UAS'))) {
+      return { blocked: true, note: 'No enemy UAS on board' };
+    }
+    if (id === 34 && !oppBoard.length) {
+      return { blocked: true, note: 'No enemy tokens on board' };
+    }
+    if ([24, 81].includes(id)) {
+      const oppHand = s.decks[opp].filter(cid => card(cid).kind === 'Enabler' && cardAvailableInHand(s, opp, cid));
+      if (!oppBoard.length && !oppHand.length) return { blocked: true, note: 'No enemy tokens or hand cards' };
+    }
+    if (id in ENABLER_SPAWN_UNIT && id !== 42) {
+      const u = units.find(item => item.id === ENABLER_SPAWN_UNIT[id].unitId)!;
+      const maxStock = u.name === 'B-52' ? 2 : u.name === 'ADA' && u.faction === 'US' ? 2 : u.generate;
+      const avail = maxStock - (s.losses[u.id] || 0) - s.tokens.filter(t => t.unit === u.id && !t.destroyed).length;
+      if (avail <= 0) return { blocked: true, note: 'No tokens left in stock' };
+    }
+    if ([16, 66].includes(id)) {
+      const hasReserve = officialCards.some(
+        item =>
+          item.faction === side &&
+          item.kind === 'Squadron' &&
+          !s.destroyedSquadrons.includes(item.id) &&
+          !s.squadrons.some(q => q.card === item.id),
+      );
+      if (!hasReserve) return { blocked: true, note: 'No reserve squadrons available' };
+    }
+    if (id === 20 && !s.squadrons.some(q => q.side === 'US' && !q.activated && q.damage < 2)) {
+      return { blocked: true, note: 'No unactivated US squadron' };
+    }
+    if (
+      id === 74 &&
+      !s.squadrons.some(
+        q =>
+          q.side === 'PRC' &&
+          q.damage < 2 &&
+          ['J-20B', 'J-16', 'J-10', 'JH-7', 'J-15'].includes(units.find(u => u.id === card(q.card).unit)!.name),
+      )
+    ) {
+      return { blocked: true, note: 'No PRC fighter squadron' };
+    }
+    if (id === 91 && !s.spent.some(cid => PLASSF_CARDS.has(cid) && cid !== 91)) {
+      return { blocked: true, note: 'No spent PLASSF card yet' };
+    }
+    if (
+      id === 18 &&
+      !s.used.some(cid => cid !== 18 && card(cid).faction === 'US') &&
+      !s.squadrons.some(q => q.side === 'US' && q.damage >= 2)
+    ) {
+      return { blocked: true, note: 'No used US card or destroyed squadron' };
+    }
+    if ([12, 17].includes(id) && !s.tokens.some(t => t.side === 'US' && t.destroyed && spec(t).kind === 'air')) {
+      return { blocked: true, note: 'Auto-prompts when US aircraft is lost' };
+    }
+    if (
+      id === 67 &&
+      !s.squadrons.some(
+        q => q.side === 'PRC' && q.activated && q.damage < 2 && !s.tokens.some(t => t.squadron === q.card && !t.destroyed),
+      )
+    ) {
+      return { blocked: true, note: 'Auto-prompts when PRC squadron loses last token' };
+    }
+    if (id === 68) {
+      const hasUasAcq = s.tokens.some(
+        uTok =>
+          uTok.side === 'PRC' &&
+          !uTok.destroyed &&
+          uTok.place === 'board' &&
+          spec(uTok).name.includes('UAS') &&
+          oppUnacq.some(e => Math.abs(uTok.band - e.band) <= spec(uTok).acquire),
+      );
+      if (!hasUasAcq) return { blocked: true, note: 'Requires PRC UAS with target in range' };
+    }
+    return {
+      blocked: false,
+      note:
+        id in ENABLER_SPAWN_UNIT && ENABLER_SPAWN_UNIT[id].anyBand
+          ? 'Automated (drag to Band 1–5 or click)'
+          : 'Automated (drag to board or click)',
+    };
+  };
+
+  const enablerBlocked = (id: number) => enablerStatus(id).blocked;
+
+  const triggerEnablerFromHand = (id: number) => {
+    const side = card(id).faction;
+    const opp = other(side);
+    if (id in ENABLER_SPAWN_UNIT && ENABLER_SPAWN_UNIT[id].anyBand) {
+      setConfiguringEnabler(prev => (prev === id ? null : id));
+      return;
+    }
+    if ([40, 95, 96].includes(id)) {
+      setConfiguringEnabler(prev => (prev === id ? null : id));
+      return;
+    }
+    if ([16, 66].includes(id)) {
+      const reserves = officialCards.filter(
+        item =>
+          item.faction === side &&
+          item.kind === 'Squadron' &&
+          !s.destroyedSquadrons.includes(item.id) &&
+          !s.squadrons.some(q => q.card === item.id),
+      );
+      if (reserves.length > 1) {
+        setConfiguringEnabler(prev => (prev === id ? null : id));
+        return;
+      }
+    }
+    if (id === 20) {
+      const cands = s.squadrons.filter(q => q.side === 'US' && !q.activated && q.damage < 2);
+      if (cands.length > 1) {
+        setConfiguringEnabler(prev => (prev === id ? null : id));
+        return;
+      }
+    }
+    if (id === 74) {
+      const cands = s.squadrons.filter(
+        q =>
+          q.side === 'PRC' &&
+          q.damage < 2 &&
+          ['J-20B', 'J-16', 'J-10', 'JH-7', 'J-15'].includes(units.find(u => u.id === card(q.card).unit)!.name),
+      );
+      if (cands.length > 1) {
+        setConfiguringEnabler(prev => (prev === id ? null : id));
+        return;
+      }
+    }
+    if ([24, 81].includes(id)) {
+      const oppBoard = s.tokens.some(
+        t => !t.destroyed && t.side === opp && (t.place !== 'base' || spec(t).kind === 'ground'),
+      );
+      const oppHand = s.decks[opp].some(cid => card(cid).kind === 'Enabler' && cardAvailableInHand(s, opp, cid));
+      if (oppBoard && oppHand) {
+        setConfiguringEnabler(prev => (prev === id ? null : id));
+        return;
+      }
+      update(n => playEnabler(n, id, { choice: oppBoard ? 'remove' : 'discard' }));
+      return;
+    }
+    if (id === 72) {
+      const oppUnacq = s.tokens.some(
+        t => !t.destroyed && t.side === opp && !t.acquired && (t.place !== 'base' || spec(t).kind === 'ground'),
+      );
+      if (oppUnacq) {
+        setConfiguringEnabler(prev => (prev === id ? null : id));
+        return;
+      }
+      update(n => playEnabler(n, id, { choice: 'advantage' }));
+      return;
+    }
+    if (id === 18) {
+      const optsCount =
+        s.squadrons.filter(q => q.side === 'US' && q.damage >= 2).length +
+        s.used.filter(cid => cid !== 18 && card(cid).faction === 'US').length;
+      if (optsCount > 1) {
+        setConfiguringEnabler(prev => (prev === id ? null : id));
+        return;
+      }
+    }
+    if (id === 91) {
+      const spentP = s.spent.filter(cid => PLASSF_CARDS.has(cid) && cid !== 91);
+      if (spentP.length > 1) {
+        setConfiguringEnabler(prev => (prev === id ? null : id));
+        return;
+      }
+    }
+    update(n => playEnabler(n, id, targetToken ? { targets: [targetToken.id] } : {}));
+  };
 
   const clearDrag = () => {
     setDragItem(null);
@@ -497,20 +710,20 @@ export default function OfficialGame({
       S('');
       T('');
       Q(0);
-      Defense('');
       Bid([]);
       OtherBid([]);
+      setConfiguringEnabler(null);
       V('Play');
     }
   };
 
   const targetName = (t: Token) =>
-    `${t.side} ${t.acquired ? spec(t).name : 'unacquired token'} · ${t.place === 'standoff' ? 'standoff' : `band ${t.band}`} · AV ${spec(t).av}`;
+    `${t.side} ${t.side === viewer || t.acquired ? spec(t).name : 'unacquired token'} · ${t.place === 'standoff' ? 'standoff' : `band ${t.band}`} · AV ${spec(t).av}`;
 
   const hiddenPassPlay = !s.cpu && s.phase === 'play' && revealedTurn !== turnKey;
 
-  const friendlySquadrons = s.squadrons.filter(q => q.side === (s.cpu ? s.human : s.active));
-  const enemySquadrons = s.squadrons.filter(q => q.side !== (s.cpu ? s.human : s.active));
+  const friendlySquadrons = s.squadrons.filter(q => q.side === viewer);
+  const enemySquadrons = s.squadrons.filter(q => q.side !== viewer);
   const validMoveBands = selectedToken ? [0, 1, 2, 3, 4, 5, 6].filter(b => canTokenMoveToBand(selectedToken.id, b)) : [];
 
   const bandLabel = (b: number) =>
@@ -519,8 +732,17 @@ export default function OfficialGame({
   // Helpful guidance prompt for the current moment in the turn
   const turnGuidance = (() => {
     if (busy) return 'CPU is resolving its turn automatically…';
+    if (s.pendingCardCancel) return `${s.pendingCardCancel.cancellerSide}: Decide above whether to cancel #${s.pendingCardCancel.cardId} ${card(s.pendingCardCancel.cardId).name}.`;
+    if (s.pendingAttack) {
+      return s.pendingAttack.declaredDefense === undefined
+        ? `Attack declared! ${s.pendingAttack.defenderSide}: Choose Defend or Decline above before the hit die rolls.`
+        : `${s.pendingAttack.attackerSide}: Decide above whether to cancel Missile Defense before the hit die rolls.`;
+    }
+    if (s.pendingReaction) return `${s.pendingReaction.side}: Choose whether to play a recovery / decoy response card above.`;
+    if (s.pendingRemove) return `Select ${s.pendingRemove.remaining} enemy token(s) above to destroy.`;
+    if (s.pendingDiscard) return `${s.pendingDiscard.victimSide}: Select ${s.pendingDiscard.remaining} enabler card(s) above to discard.`;
     if (s.pendingAcquire) return `Select ${s.pendingAcquire.remaining} unacquired enemy token(s) highlighted above.`;
-    if (s.pending) return `Allocate ${s.pending.amount} remaining site damage above (or record a response ruling).`;
+    if (s.pending) return `Allocate ${s.pending.amount} remaining site damage above (or play a base-defense response card).`;
     if (s.passes === 1) return 'Opponent passed last turn — passing now ends this ATO, or take an action to continue.';
     if (s.use.category === 'activate') {
       return s.use.enabler
@@ -570,9 +792,9 @@ export default function OfficialGame({
                     S('');
                     T('');
                     Q(0);
-                    Defense('');
                     Bid([]);
                     OtherBid([]);
+                    setConfiguringEnabler(null);
                     M('Session loaded');
                   }
                 } catch (e) {
@@ -586,7 +808,7 @@ export default function OfficialGame({
         </div>
       </header>
       <div className="notice">
-        Supplied AFWI cards and September 2026 SOS guide · Core rules automated · Complex responses / unsupported enablers require instructor adjudication · Recreational tabletop only
+        Supplied AFWI cards and September 2026 SOS guide · All 68 enablers & declared-attack missile defense automated · Recreational tabletop only
       </div>
       <nav aria-label="Primary">
         {['Play', 'Card reference', 'Card artwork', 'COA & history', 'Rules status'].map(x => (
@@ -603,9 +825,10 @@ export default function OfficialGame({
       <main>
         {hiddenPassPlay && view === 'Play' ? (
           <section className="panel setup-wizard">
-            <h2>Pass the device to {s.active}</h2>
+            <h2>Pass the device to {responderSide}</h2>
             <p>
-              ATO {s.ato} · Turn {s.turn}. Your hand and board are covered. Clocks: ATO{' '}
+              ATO {s.ato} · Turn {s.turn}
+              {responderSide !== s.active ? ' · Response / Defense Window' : ''}. Your hand and board are covered. Clocks: ATO{' '}
               <b>{clock(s.clock.atoDeadline, now)}</b> · Turn <b>{clock(s.clock.turnDeadline, now)}</b>.
             </p>
             <button className="primary" onClick={() => revealTurn(turnKey)}>
@@ -626,9 +849,11 @@ export default function OfficialGame({
                       ? `Prepare ATO ${s.ato}`
                       : s.phase === 'score'
                         ? `ATO ${s.ato} scorecard`
-                        : busy
-                          ? 'CPU turn'
-                          : `${s.active} to play`}
+                        : s.pendingAttack
+                          ? `${responderSide} · Attack Declared`
+                          : busy
+                            ? 'CPU turn'
+                            : `${s.active} to play`}
                 </h2>
               </div>
               <div className="phase">
@@ -838,6 +1063,244 @@ export default function OfficialGame({
                     )}
 
                     {/* 2. High-Priority Interrupt Windows (Top of Tabletop when active) */}
+                    {s.pendingCardCancel && (
+                      <section className="panel pending attack-declared-banner">
+                        <h3>
+                          Response Window · {s.pendingCardCancel.cancellerSide} may cancel #{s.pendingCardCancel.cardId}{' '}
+                          {card(s.pendingCardCancel.cardId).name}
+                        </h3>
+                        <p>
+                          {s.pendingCardCancel.side} declared <b>#{s.pendingCardCancel.cardId} {card(s.pendingCardCancel.cardId).name}</b> (
+                          {card(s.pendingCardCancel.cardId).description}). Choose whether to spend a response card to cancel it.
+                        </p>
+                        <div className="row">
+                          {s.pendingCardCancel.cancelCards.map(cid => (
+                            <button
+                              key={cid}
+                              className="primary"
+                              onClick={() => update(n => resolvePendingCardCancel(n, cid))}
+                            >
+                              ⚡ Cancel with #{cid} {card(cid).name}
+                            </button>
+                          ))}
+                          <button onClick={() => update(n => resolvePendingCardCancel(n, null))}>
+                            Allow #{s.pendingCardCancel.cardId} to resolve
+                          </button>
+                        </div>
+                      </section>
+                    )}
+
+                    {s.pendingAttack && (() => {
+                      const pa = s.pendingAttack;
+                      const atkTok = pa.token ? s.tokens.find(x => x.id === pa.token) : undefined;
+                      const atkLabel =
+                        pa.kind === 'enabler-strike'
+                          ? `${pa.attackerSide} #${pa.enablerCard} ${card(pa.enablerCard!).name}`
+                          : atkTok
+                            ? `${pa.attackerSide} ${atkTok.side === viewer || atkTok.acquired ? spec(atkTok).name : 'Unacquired unit'} (${atkTok.place === 'standoff' ? 'Standoff' : `Band ${pa.fromBand}`})`
+                            : `${pa.attackerSide} attacker (Band ${pa.fromBand})`;
+                      const tgtSq = pa.target.startsWith('squad:')
+                        ? s.squadrons.find(q => q.card === Number(pa.target.slice(6)))
+                        : undefined;
+                      const tgtTok = !pa.target.startsWith('base:') && !pa.target.startsWith('squad:')
+                        ? s.tokens.find(x => x.id === pa.target)
+                        : undefined;
+                      const tgtBand =
+                        pa.target.startsWith('base:') || pa.target.startsWith('squad:')
+                          ? pa.defenderSide === 'US'
+                            ? 0
+                            : 6
+                          : tgtTok?.band ?? 0;
+                      const tgtLabel = pa.target.startsWith('base:')
+                        ? `${pa.defenderSide} Airbase`
+                        : tgtSq
+                          ? `${pa.defenderSide} Squadron (${tgtSq.side === viewer || tgtSq.activated ? `#${tgtSq.card} ${card(tgtSq.card).name}` : tgtSq.location})`
+                          : tgtTok
+                            ? `${tgtTok.side} ${tgtTok.side === viewer || tgtTok.acquired ? spec(tgtTok).name : 'token'} (Band ${tgtTok.band})`
+                            : pa.target;
+                      const eligibleDefs = missileDefenders(
+                        s,
+                        { band: pa.fromBand },
+                        { side: pa.defenderSide, band: tgtBand },
+                      );
+                      const declaredDefTok = pa.declaredDefense
+                        ? s.tokens.find(x => x.id === pa.declaredDefense)
+                        : undefined;
+                      const cancelMdId = pa.attackerSide === 'US' ? 29 : 79;
+
+                      return (
+                        <section className="panel pending attack-declared-banner" aria-label="Attack declared">
+                          <h3>
+                            ⚡ Attack Declared ·{' '}
+                            {pa.declaredDefense === undefined
+                              ? `${pa.defenderSide} Missile Defense Window (Before Hit Roll)`
+                              : `${pa.attackerSide} Counter-Defense Window`}
+                          </h3>
+                          <div className="attack-matchup">
+                            <div className="attack-combatant">
+                              <small>Attacker</small>
+                              <strong className={pa.attackerSide}>{atkLabel}</strong>
+                            </div>
+                            <span className="attack-arrow" aria-hidden="true">→</span>
+                            <div className="attack-combatant">
+                              <small>Target</small>
+                              <strong className={pa.defenderSide}>{tgtLabel}</strong>
+                            </div>
+                          </div>
+
+                          {pa.declaredDefense === undefined ? (
+                            <>
+                              <p>
+                                Per the SOS Student Execution Guide, {pa.defenderSide} may declare Missile Defense from an eligible unit in the Weapon Engagement Zone to impose <b>Disadvantage</b> before the hit die is rolled (naval defenders spend 1 air salvo).
+                              </p>
+                              <div className="row">
+                                {eligibleDefs.map(d => (
+                                  <button
+                                    key={d.id}
+                                    className="primary"
+                                    onClick={() => update(n => resolvePendingAttack(n, { defendWith: d.id }))}
+                                  >
+                                    🛡 Defend with {spec(d).name} (Band {d.band} ·{' '}
+                                    {d.airAmmo > 10 ? '∞ ammo' : `${d.airAmmo} salvo${d.airAmmo === 1 ? '' : 's'}`})
+                                  </button>
+                                ))}
+                                <button onClick={() => update(n => resolvePendingAttack(n, { defendWith: null }))}>
+                                  Decline Defense & Roll Hit
+                                </button>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <p>
+                                {pa.defenderSide} declared Missile Defense using{' '}
+                                <b>{declaredDefTok ? spec(declaredDefTok).name : 'Missile Defense'}</b> (imposes Disadvantage).{' '}
+                                {pa.attackerSide} may cancel Missile Defense before rolling.
+                              </p>
+                              <div className="row">
+                                {cardAvailableInHand(s, pa.attackerSide, cancelMdId) && (
+                                  <button
+                                    className="primary"
+                                    onClick={() => update(n => resolvePendingAttack(n, { cancelMdCard: cancelMdId }))}
+                                  >
+                                    ⚡ Play #{cancelMdId} {card(cancelMdId).name} (Cancel Missile Defense)
+                                  </button>
+                                )}
+                                {pa.attackerSide === 'US' &&
+                                  pa.weapon === 'surface' &&
+                                  cardAvailableInHand(s, 'US', 13) && (
+                                    <button
+                                      onClick={() => update(n => resolvePendingAttack(n, { forwardObservers: true }))}
+                                    >
+                                      🎯 Play #13 Forward Observers (Auto-Hit)
+                                    </button>
+                                  )}
+                                <button onClick={() => update(n => resolvePendingAttack(n, {}))}>
+                                  Roll Hit (with Missile Defense)
+                                </button>
+                              </div>
+                            </>
+                          )}
+                        </section>
+                      );
+                    })()}
+
+                    {s.pendingReaction && (() => {
+                      const pr = s.pendingReaction;
+                      const lostTok = pr.lostTokenId ? s.tokens.find(t => t.id === pr.lostTokenId) : undefined;
+                      return (
+                        <section className="panel pending">
+                          <h3>
+                            {pr.side} Response Window ·{' '}
+                            {pr.kind === 'reserves'
+                              ? `#${pr.squadronCard} ${card(pr.squadronCard!).name} lost its last aircraft`
+                              : `Lost ${lostTok ? spec(lostTok).name : 'unit'}`}
+                          </h3>
+                          <p>
+                            {pr.kind === 'reserves'
+                              ? 'Play #67 Reserves to regenerate this squadron ready to launch again, or decline.'
+                              : 'Play a response card to cancel the hit or recover the lost aircraft face-down in Band 1, or decline.'}
+                          </p>
+                          <div className="row">
+                            {pr.options.map(cid => (
+                              <button
+                                key={cid}
+                                className="primary"
+                                onClick={() => update(n => resolvePendingReaction(n, cid))}
+                              >
+                                ⚡ Play #{cid} {card(cid).name}
+                              </button>
+                            ))}
+                            <button onClick={() => update(n => resolvePendingReaction(n, null))}>
+                              Decline Response
+                            </button>
+                          </div>
+                        </section>
+                      );
+                    })()}
+
+                    {s.pendingRemove && (() => {
+                      const pr = s.pendingRemove;
+                      const opp = other(pr.side);
+                      const eligible = s.tokens.filter(
+                        t =>
+                          t.side === opp &&
+                          !t.destroyed &&
+                          (t.place !== 'base' || spec(t).kind === 'ground') &&
+                          (!pr.uasOnly || spec(t).name.includes('UAS')) &&
+                          (!pr.shipOnly || (spec(t).kind === 'ship' && t.place === 'board')),
+                      );
+                      return (
+                        <section className="panel pending">
+                          <h3>
+                            #{pr.cardId} {card(pr.cardId).name} · Remove {pr.remaining} {opp}{' '}
+                            {pr.shipOnly ? 'ship' : pr.uasOnly ? 'UAS' : 'token'}(s)
+                          </h3>
+                          <p>Select {pr.remaining} eligible enemy unit(s) to destroy.</p>
+                          <div className="row">
+                            {eligible.map(t => (
+                              <button
+                                key={t.id}
+                                className="primary"
+                                onClick={() => update(n => resolvePendingRemove(n, t.id))}
+                              >
+                                Destroy {targetName(t)}
+                              </button>
+                            ))}
+                          </div>
+                        </section>
+                      );
+                    })()}
+
+                    {s.pendingDiscard && (() => {
+                      const pd = s.pendingDiscard;
+                      const hand = s.decks[pd.victimSide].filter(
+                        cid =>
+                          card(cid).kind === 'Enabler' &&
+                          !s.used.includes(cid) &&
+                          !s.spent.includes(cid) &&
+                          !s.discarded.includes(cid),
+                      );
+                      return (
+                        <section className="panel pending">
+                          <h3>
+                            #{pd.cardId} {card(pd.cardId).name} · {pd.victimSide} must discard {pd.remaining} card(s)
+                          </h3>
+                          <p>Choose {pd.remaining} unused enabler card(s) from {pd.victimSide}’s hand to discard.</p>
+                          <div className="row">
+                            {hand.map(cid => (
+                              <button
+                                key={cid}
+                                className="primary"
+                                onClick={() => update(n => resolvePendingDiscard(n, cid))}
+                              >
+                                Discard #{cid} {card(cid).name}
+                              </button>
+                            ))}
+                          </div>
+                        </section>
+                      );
+                    })()}
+
                     {s.pendingAcquire && (
                       <section className="panel pending">
                         <h3>Enabler acquisition · {s.pendingAcquire.remaining} targets remaining</h3>
@@ -873,50 +1336,85 @@ export default function OfficialGame({
                       </section>
                     )}
 
-                    {s.pending && (
-                      <section className="panel pending">
-                        <h3>Damage / response window · {s.pending.amount} remaining</h3>
-                        <p>
-                          Attack hit the {s.pending.side} {s.pending.location}. Check response cards before distributing damage. Apply only at this location; no splash between airbase and contingency.
-                        </p>
-                        <div className="row">
-                          <button
-                            className="primary"
-                            disabled={s.pending.location !== 'base' || s.baseDamage[s.pending.side] >= 3}
-                            onClick={() => update(n => allocateDamage(n, 'base'))}
-                          >
-                            Apply 1 base damage ({s.baseDamage[s.pending.side]}/3)
-                          </button>
-                          {s.squadrons
-                            .filter(
-                              q =>
-                                q.side === s.pending!.side &&
-                                q.location === s.pending!.location &&
-                                q.damage < 2 &&
-                                (s.pending!.location !== 'contingency' || s.pending!.card === undefined || q.card === s.pending!.card),
-                            )
-                            .map((q, idx) => (
-                              <button key={q.card} onClick={() => update(n => allocateDamage(n, `squad:${q.card}`))}>
-                                {q.side === viewer || q.activated
-                                  ? `#${q.card} · ${card(q.card).name}`
-                                  : `${q.side} face-down squadron ${idx + 1}`}{' '}
-                                ({q.damage}/2)
+                    {s.pending && (() => {
+                      const p = s.pending;
+                      const infAtLoc = s.infantry.find(
+                        inf => p.side === 'US' && inf.location === p.location && inf.damage < 2,
+                      );
+                      const sofShielded = !!(p.sof && infAtLoc);
+                      const usCancelCards =
+                        p.side === 'US' && viewer === 'US'
+                          ? [38, 39, 29].filter(cid => cardAvailableInHand(s, 'US', cid))
+                          : [];
+
+                      return (
+                        <section className="panel pending">
+                          <h3>Damage / response window · {p.amount} remaining</h3>
+                          <p>
+                            Attack hit the {p.side} {p.location}.{' '}
+                            {sofShielded
+                              ? 'Infantry Battalion shields squadrons at this location from SOF until destroyed (2/2).'
+                              : 'Check response cards before distributing damage. Apply only at this location; no splash between airbase and contingency.'}
+                          </p>
+                          {usCancelCards.length > 0 && (
+                            <div className="row" style={{ marginBottom: '.65rem' }}>
+                              {usCancelCards.map(cid => (
+                                <button
+                                  key={cid}
+                                  className="primary"
+                                  onClick={() => update(n => playEnabler(n, cid))}
+                                >
+                                  🛡 Play #{cid} {card(cid).name} (Cancel All {p.amount} Damage)
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          <div className="row">
+                            <button
+                              className="primary"
+                              disabled={p.location !== 'base' || s.baseDamage[p.side] >= 3}
+                              onClick={() => update(n => allocateDamage(n, 'base'))}
+                            >
+                              Apply 1 base damage ({s.baseDamage[p.side]}/3)
+                            </button>
+                            {infAtLoc && (
+                              <button onClick={() => update(n => allocateDamage(n, 'infantry'))}>
+                                Infantry Battalion ({infAtLoc.damage}/2)
                               </button>
-                            ))}
-                        </div>
-                        <label>
-                          Response or unused-damage ruling
-                          <input
-                            value={ruling}
-                            onChange={e => Ruling(e.target.value)}
-                            placeholder="Card cancellation or no eligible damage boxes remaining"
-                          />
-                        </label>
-                        <button disabled={!ruling.trim()} onClick={() => update(n => dismissDamage(n, ruling))}>
-                          Record ruling & close damage window
-                        </button>
-                      </section>
-                    )}
+                            )}
+                            {!p.airbaseOnly &&
+                              !sofShielded &&
+                              s.squadrons
+                                .filter(
+                                  q =>
+                                    q.side === p.side &&
+                                    q.location === p.location &&
+                                    q.damage < 2 &&
+                                    (p.location !== 'contingency' || p.card === undefined || q.card === p.card),
+                                )
+                                .map((q, idx) => (
+                                  <button key={q.card} onClick={() => update(n => allocateDamage(n, `squad:${q.card}`))}>
+                                    {q.side === viewer || q.activated
+                                      ? `#${q.card} · ${card(q.card).name}`
+                                      : `${q.side} face-down squadron ${idx + 1}`}{' '}
+                                    ({q.damage}/2)
+                                  </button>
+                                ))}
+                          </div>
+                          <label>
+                            Response or unused-damage ruling
+                            <input
+                              value={ruling}
+                              onChange={e => Ruling(e.target.value)}
+                              placeholder="Card cancellation or no eligible damage boxes remaining"
+                            />
+                          </label>
+                          <button disabled={!ruling.trim()} onClick={() => update(n => dismissDamage(n, ruling))}>
+                            Record ruling & close damage window
+                          </button>
+                        </section>
+                      );
+                    })()}
 
                     {/* 3. Turn Sequence Tracker & Quick Finish Bar */}
                     {s.phase === 'play' && (
@@ -984,6 +1482,33 @@ export default function OfficialGame({
                             </button>
                           </div>
                         </div>
+                        {(s.effects.length > 0 || s.crewChiefSquadron || s.munitionsUpgradeSquadron || s.infantry.some(i => i.damage < 2)) && (
+                          <div className="active-effects-strip" aria-label="Active ATO effects">
+                            <span className="muted">Active effects:</span>
+                            {s.effects.map((eid, idx) => (
+                              <span key={`${eid}-${idx}`} className={`effect-badge ${card(eid).faction}`}>
+                                #{eid} {card(eid).name}
+                              </span>
+                            ))}
+                            {s.crewChiefSquadron && (
+                              <span className="effect-badge US">
+                                #20 Crew Chief → #{s.crewChiefSquadron}
+                              </span>
+                            )}
+                            {s.munitionsUpgradeSquadron && (
+                              <span className="effect-badge PRC">
+                                #74 Range 4 → #{s.munitionsUpgradeSquadron}
+                              </span>
+                            )}
+                            {s.infantry
+                              .filter(inf => inf.damage < 2)
+                              .map((inf, idx) => (
+                                <span key={`inf-${idx}`} className="effect-badge US">
+                                  #40 Infantry ({inf.location} · {2 - inf.damage}/2 HP)
+                                </span>
+                              ))}
+                          </div>
+                        )}
                         <p role="status" className="turn-guidance">
                           {turnGuidance}
                         </p>
@@ -1010,7 +1535,11 @@ export default function OfficialGame({
                       <div
                         className={`board official-board ${dragBoardEnabler ? 'enabler-drop-active' : ''}`}
                         onDragOver={e => {
-                          if (dragItem?.type === 'enabler' && !enablerBlocked(dragItem.cardId)) {
+                          if (
+                            dragItem?.type === 'enabler' &&
+                            !enablerBlocked(dragItem.cardId) &&
+                            !(dragItem.cardId in ENABLER_SPAWN_UNIT && ENABLER_SPAWN_UNIT[dragItem.cardId].anyBand)
+                          ) {
                             e.preventDefault();
                             e.dataTransfer.dropEffect = 'copy';
                             if (!dragBoardEnabler) setDragBoardEnabler(true);
@@ -1023,10 +1552,14 @@ export default function OfficialGame({
                         }}
                         onDrop={e => {
                           const item = parseDragPayload(e);
-                          if (item?.type === 'enabler' && !enablerBlocked(item.cardId)) {
+                          if (
+                            item?.type === 'enabler' &&
+                            !enablerBlocked(item.cardId) &&
+                            !(item.cardId in ENABLER_SPAWN_UNIT && ENABLER_SPAWN_UNIT[item.cardId].anyBand)
+                          ) {
                             e.preventDefault();
                             clearDrag();
-                            update(n => playEnabler(n, item.cardId, targetToken ? [targetToken.id] : []));
+                            triggerEnablerFromHand(item.cardId);
                           }
                         }}
                       >
@@ -1034,6 +1567,16 @@ export default function OfficialGame({
                           const moveValid = !!token && canTokenMoveToBand(token.id, b);
                           const deployValid =
                             !token && !!activeSquadId && canSquadDeployToBand(activeSquadId, b, activeSquadRelaunch);
+                          const enablerBandSpawnValid =
+                            ((dragItem?.type === 'enabler' &&
+                              dragItem.cardId in ENABLER_SPAWN_UNIT &&
+                              ENABLER_SPAWN_UNIT[dragItem.cardId].anyBand &&
+                              !enablerBlocked(dragItem.cardId)) ||
+                              (configuringEnabler !== null &&
+                                configuringEnabler in ENABLER_SPAWN_UNIT &&
+                                ENABLER_SPAWN_UNIT[configuringEnabler].anyBand)) &&
+                            b >= 1 &&
+                            b <= 5;
                           const isOrigin = !!token && token.band === b;
                           const inAcquireRange =
                             !!token &&
@@ -1044,7 +1587,7 @@ export default function OfficialGame({
                             Math.abs(token.band - b) <= spec(token).acquire;
                           const maxWeaponRange = token
                             ? Math.max(
-                                token.airAmmo > 0 && spec(token).air ? spec(token).air!.range : -1,
+                                token.airAmmo > 0 && spec(token).air ? effectiveAirRange(s, token) : -1,
                                 token.surfaceAmmo > 0 && spec(token).surface ? spec(token).surface!.range : -1,
                               )
                             : -1;
@@ -1058,25 +1601,29 @@ export default function OfficialGame({
 
                           const zoneHighlight = moveValid
                             ? 'move'
-                            : deployValid
+                            : deployValid || enablerBandSpawnValid
                               ? 'deploy'
                               : isOrigin
                                 ? 'origin'
                                 : '';
 
+                          const spawnCardId =
+                            dragItem?.type === 'enabler' ? dragItem.cardId : configuringEnabler;
                           const actionHint = moveValid
                             ? b === 0 || b === 6
                               ? '→ Move to Standoff'
                               : `→ Move here (Band ${b})`
-                            : deployValid
-                              ? activeSquadRelaunch
-                                ? '↻ Relaunch here'
-                                : b === 0 || b === 6
-                                  ? units.find(u => u.id === card(activeSquadId).unit)?.kind === 'ground'
-                                    ? '+ Deploy at Base'
-                                    : '+ Deploy Standoff'
-                                  : `+ Deploy #${activeSquadId}`
-                              : '';
+                            : enablerBandSpawnValid && spawnCardId
+                              ? `+ Spawn #${spawnCardId}`
+                              : deployValid
+                                ? activeSquadRelaunch
+                                  ? '↻ Relaunch here'
+                                  : b === 0 || b === 6
+                                    ? units.find(u => u.id === card(activeSquadId).unit)?.kind === 'ground'
+                                      ? '+ Deploy at Base'
+                                      : '+ Deploy Standoff'
+                                    : `+ Deploy #${activeSquadId}`
+                                : '';
 
                           const baseSide: Side | null = b === 0 ? 'US' : b === 6 ? 'PRC' : null;
                           const baseTargetId = baseSide ? `base:${baseSide}` : '';
@@ -1094,7 +1641,13 @@ export default function OfficialGame({
                                 const canDropHere =
                                   (dragItem?.type === 'token' && canTokenMoveToBand(dragItem.tokenId, b)) ||
                                   (dragItem?.type === 'squadron' &&
-                                    canSquadDeployToBand(dragItem.cardId, b, !!dragItem.relaunch));
+                                    canSquadDeployToBand(dragItem.cardId, b, !!dragItem.relaunch)) ||
+                                  (dragItem?.type === 'enabler' &&
+                                    dragItem.cardId in ENABLER_SPAWN_UNIT &&
+                                    ENABLER_SPAWN_UNIT[dragItem.cardId].anyBand &&
+                                    b >= 1 &&
+                                    b <= 5 &&
+                                    !enablerBlocked(dragItem.cardId));
                                 if (canDropHere) {
                                   e.preventDefault();
                                   e.stopPropagation();
@@ -1125,6 +1678,18 @@ export default function OfficialGame({
                                   e.stopPropagation();
                                   clearDrag();
                                   deploySquadToBand(item.cardId, b, !!item.relaunch);
+                                } else if (
+                                  item.type === 'enabler' &&
+                                  item.cardId in ENABLER_SPAWN_UNIT &&
+                                  ENABLER_SPAWN_UNIT[item.cardId].anyBand &&
+                                  b >= 1 &&
+                                  b <= 5 &&
+                                  !enablerBlocked(item.cardId)
+                                ) {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  clearDrag();
+                                  update(n => playEnabler(n, item.cardId, { band: b }));
                                 }
                               }}
                             >
@@ -1132,7 +1697,16 @@ export default function OfficialGame({
                                 className="zone-title"
                                 onClick={() => {
                                   if (b >= 1 && b <= 5) B(b);
-                                  if (selectedToken && canTokenMoveToBand(selectedToken.id, b)) {
+                                  if (
+                                    configuringEnabler !== null &&
+                                    configuringEnabler in ENABLER_SPAWN_UNIT &&
+                                    ENABLER_SPAWN_UNIT[configuringEnabler].anyBand &&
+                                    b >= 1 &&
+                                    b <= 5
+                                  ) {
+                                    const cid = configuringEnabler;
+                                    update(n => playEnabler(n, cid, { band: b }));
+                                  } else if (selectedToken && canTokenMoveToBand(selectedToken.id, b)) {
                                     const toStandoff =
                                       (b === 0 && s.active === 'US') || (b === 6 && s.active === 'PRC');
                                     update(n =>
@@ -1248,7 +1822,6 @@ export default function OfficialGame({
                                           e.dataTransfer.effectAllowed = 'move';
                                           S(t.id);
                                           Q(0);
-                                          Defense('');
                                           setDragItem(payload);
                                         }}
                                         onDragEnd={clearDrag}
@@ -1502,7 +2075,7 @@ export default function OfficialGame({
                                 Move {spec(selectedToken).move} · Acquire rng {spec(selectedToken).acquire} (+
                                 {spec(selectedToken).bonus}, {spec(selectedToken).acquireRolls}×) · Air{' '}
                                 {spec(selectedToken).air
-                                  ? `rng ${spec(selectedToken).air!.range} / ${spec(selectedToken).air!.hit}+`
+                                  ? `rng ${effectiveAirRange(s, selectedToken)} / ${spec(selectedToken).air!.hit}+`
                                   : '—'}{' '}
                                 · Surface{' '}
                                 {spec(selectedToken).surface
@@ -1582,17 +2155,9 @@ export default function OfficialGame({
                             </div>
 
                             {defenders.length > 0 && (
-                              <label style={{ marginTop: '.6rem' }}>
-                                Defender declares missile defense
-                                <select value={activeDefense} onChange={e => Defense(e.target.value)}>
-                                  <option value="">None declared</option>
-                                  {defenders.map(t => (
-                                    <option key={t.id} value={t.id}>
-                                      {spec(t).name} · ammo {t.airAmmo > 10 ? '∞' : t.airAmmo}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
+                              <p className="muted" style={{ margin: '.55rem 0 0' }}>
+                                🛡 {defenders.length} {enemy} missile-defense unit(s) in WEZ ({defenders.map(d => spec(d).name).join(', ')}) — clicking Shoot declares the attack first so {enemy} can Defend or Decline before the hit roll.
+                              </p>
                             )}
 
                             <div className="row" style={{ marginTop: '.75rem' }}>
@@ -1641,7 +2206,7 @@ export default function OfficialGame({
                     <section className="panel" aria-labelledby="step-enablers-heading">
                       <div className="section-title">
                         <h3 id="step-enablers-heading">
-                          Step 3 · {s.cpu ? s.human : s.active} Enabler Hand (Optional · 1 per turn)
+                          Step 3 · {viewer} Enabler Hand (Optional · 1 per turn · All 68 automated)
                         </h3>
                         <span className="muted intel-strip">
                           Intel revealed to {viewer}:{' '}
@@ -1651,10 +2216,13 @@ export default function OfficialGame({
                         </span>
                       </div>
                       <div className="cards">
-                        {s.decks[s.cpu ? s.human : s.active]
+                        {s.decks[viewer]
                           .filter(id => card(id).kind === 'Enabler')
                           .map(id => {
-                            const blocked = enablerBlocked(id);
+                            const status = enablerStatus(id);
+                            const blocked = status.blocked;
+                            const isConfiguring = configuringEnabler === id && !blocked;
+                            const side = card(id).faction;
                             return (
                               <article
                                 className={`card ${!blocked ? 'draggable-card' : ''}`}
@@ -1670,23 +2238,201 @@ export default function OfficialGame({
                               >
                                 <CardArt card={card(id)} lazy />
                                 <small>
-                                  #{id} · {card(id).use} ·{' '}
-                                  {s.used.includes(id)
-                                    ? 'Used this ATO'
-                                    : automatedCards.has(id)
-                                      ? 'Automated (drag to board or click)'
-                                      : 'Instructor adjudication'}
+                                  #{id} · {card(id).use} · {status.note}
                                 </small>
                                 <h3>{card(id).name}</h3>
                                 <p>{card(id).description}</p>
-                                <button
-                                  disabled={blocked}
-                                  onClick={() =>
-                                    update(n => playEnabler(n, id, targetToken ? [targetToken.id] : []))
-                                  }
-                                >
-                                  Play effect
+                                <button disabled={blocked} onClick={() => triggerEnablerFromHand(id)}>
+                                  {isConfiguring ? 'Cancel choice' : 'Play effect'}
                                 </button>
+
+                                {isConfiguring && (
+                                  <div className="enabler-config-box">
+                                    {id in ENABLER_SPAWN_UNIT && ENABLER_SPAWN_UNIT[id].anyBand && (
+                                      <>
+                                        <small>Choose deployment band (1–5):</small>
+                                        <div className="enabler-config-btns">
+                                          {[1, 2, 3, 4, 5].map(b => (
+                                            <button
+                                              key={b}
+                                              className="primary"
+                                              onClick={() => update(n => playEnabler(n, id, { band: b }))}
+                                            >
+                                              Band {b}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      </>
+                                    )}
+                                    {[40, 95, 96].includes(id) && (
+                                      <>
+                                        <small>Choose target location:</small>
+                                        <div className="enabler-config-btns">
+                                          <button
+                                            className="primary"
+                                            onClick={() => update(n => playEnabler(n, id, { location: 'base' }))}
+                                          >
+                                            Airbase
+                                          </button>
+                                          <button
+                                            onClick={() => update(n => playEnabler(n, id, { location: 'contingency' }))}
+                                          >
+                                            Contingency (CL)
+                                          </button>
+                                        </div>
+                                      </>
+                                    )}
+                                    {[16, 66].includes(id) && (
+                                      <>
+                                        <small>Choose extra squadron:</small>
+                                        <div className="enabler-config-btns">
+                                          {officialCards
+                                            .filter(
+                                              c =>
+                                                c.faction === side &&
+                                                c.kind === 'Squadron' &&
+                                                !s.destroyedSquadrons.includes(c.id) &&
+                                                !s.squadrons.some(q => q.card === c.id),
+                                            )
+                                            .map(c => (
+                                              <button
+                                                key={c.id}
+                                                className="primary"
+                                                onClick={() => update(n => playEnabler(n, id, { squadron: c.id }))}
+                                              >
+                                                #{c.id} {c.name}
+                                              </button>
+                                            ))}
+                                        </div>
+                                      </>
+                                    )}
+                                    {id === 20 && (
+                                      <>
+                                        <small>Choose US squadron for Contingency max launch:</small>
+                                        <div className="enabler-config-btns">
+                                          {s.squadrons
+                                            .filter(q => q.side === 'US' && !q.activated && q.damage < 2)
+                                            .map(q => (
+                                              <button
+                                                key={q.card}
+                                                className="primary"
+                                                onClick={() => update(n => playEnabler(n, id, { squadron: q.card }))}
+                                              >
+                                                #{q.card} {card(q.card).name}
+                                              </button>
+                                            ))}
+                                        </div>
+                                      </>
+                                    )}
+                                    {id === 74 && (
+                                      <>
+                                        <small>Choose PRC fighter squadron (Air Range → 4):</small>
+                                        <div className="enabler-config-btns">
+                                          {s.squadrons
+                                            .filter(
+                                              q =>
+                                                q.side === 'PRC' &&
+                                                q.damage < 2 &&
+                                                ['J-20B', 'J-16', 'J-10', 'JH-7', 'J-15'].includes(
+                                                  units.find(u => u.id === card(q.card).unit)!.name,
+                                                ),
+                                            )
+                                            .map(q => (
+                                              <button
+                                                key={q.card}
+                                                className="primary"
+                                                onClick={() => update(n => playEnabler(n, id, { squadron: q.card }))}
+                                              >
+                                                #{q.card} {card(q.card).name}
+                                              </button>
+                                            ))}
+                                        </div>
+                                      </>
+                                    )}
+                                    {[24, 81].includes(id) && (
+                                      <>
+                                        <small>Choose Offensive Cyber mode:</small>
+                                        <div className="enabler-config-btns">
+                                          <button
+                                            className="primary"
+                                            onClick={() => update(n => playEnabler(n, id, { choice: 'remove' }))}
+                                          >
+                                            Destroy {s.cyber[side]} Token(s)
+                                          </button>
+                                          <button
+                                            onClick={() => update(n => playEnabler(n, id, { choice: 'discard' }))}
+                                          >
+                                            Force {s.cyber[side]} Discard(s)
+                                          </button>
+                                        </div>
+                                      </>
+                                    )}
+                                    {id === 72 && (
+                                      <>
+                                        <small>Choose Special Mission mode:</small>
+                                        <div className="enabler-config-btns">
+                                          <button
+                                            className="primary"
+                                            onClick={() => update(n => playEnabler(n, id, { choice: 'acquire' }))}
+                                          >
+                                            Roll D4 Acquire
+                                          </button>
+                                          <button
+                                            onClick={() => update(n => playEnabler(n, id, { choice: 'advantage' }))}
+                                          >
+                                            Next Air-to-Air Advantage
+                                          </button>
+                                        </div>
+                                      </>
+                                    )}
+                                    {id === 18 && (
+                                      <>
+                                        <small>Choose card/squadron to recover:</small>
+                                        <div className="enabler-config-btns">
+                                          {s.squadrons
+                                            .filter(q => q.side === 'US' && q.damage >= 2)
+                                            .map(q => (
+                                              <button
+                                                key={q.card}
+                                                className="primary"
+                                                onClick={() => update(n => playEnabler(n, id, { cardId: q.card }))}
+                                              >
+                                                #{q.card} {card(q.card).name}
+                                              </button>
+                                            ))}
+                                          {s.used
+                                            .filter(cid => cid !== 18 && card(cid).faction === 'US')
+                                            .map(cid => (
+                                              <button
+                                                key={cid}
+                                                onClick={() => update(n => playEnabler(n, id, { cardId: cid }))}
+                                              >
+                                                #{cid} {card(cid).name}
+                                              </button>
+                                            ))}
+                                        </div>
+                                      </>
+                                    )}
+                                    {id === 91 && (
+                                      <>
+                                        <small>Choose spent PLASSF card to reconstitute:</small>
+                                        <div className="enabler-config-btns">
+                                          {s.spent
+                                            .filter(cid => PLASSF_CARDS.has(cid) && cid !== 91)
+                                            .map(cid => (
+                                              <button
+                                                key={cid}
+                                                className="primary"
+                                                onClick={() => update(n => playEnabler(n, id, { cardId: cid }))}
+                                              >
+                                                #{cid} {card(cid).name}
+                                              </button>
+                                            ))}
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                )}
                               </article>
                             );
                           })}
@@ -1696,7 +2442,7 @@ export default function OfficialGame({
                     {/* 7. Opponent Squadron Roster */}
                     <section className="panel">
                       <div className="section-title">
-                        <h3>{other(s.cpu ? s.human : s.active)} Squadron Roster</h3>
+                        <h3>{other(viewer)} Squadron Roster</h3>
                         <span className="muted">Unactivated enemy squadrons stay face-down until deployed</span>
                       </div>
                       <div className="cards">
@@ -1818,14 +2564,11 @@ export default function OfficialGame({
               <section className="panel rules">
                 <h3>What is source-backed and automated</h3>
                 <p>
-                  Numbered card index, token generation, movement values, acquisition ranges/bonuses/attempts, target AV, air/surface ranges and thresholds, ammunition/Winchester, fighter relaunch, initiative bidding, cyber thresholds 2+/3+/4/4 from the briefing board image, intel reveal limit, mutually exclusive activation/MAS, separate enabler action, two-pass ATO completion, persistent losses and cyber, ATO 2 order, timed final-turn exceptions, per-ATO VP tallies and cyber victory.
+                  All 108 numbered cards, all 68 enabler effects, declared-attack Missile Defense (attack declared → defender chooses Defend or Decline before hit roll → optional decoy cancellation), token generation, movement values, acquisition ranges/bonuses/attempts, target AV, air/surface ranges and thresholds, ammunition/Winchester, fighter relaunch, initiative bidding, cyber thresholds 2+/3+/4/4, intel reveal limit, mutually exclusive activation/MAS, separate enabler action, response/cancel windows (#11, #23, #29, #32, #38, #39, #43, #65, #79, #82, #89, #92, #93), post-loss aircraft/squadron recovery (#12, #17, #67), Infantry SOF shielding (#40), Aerial Refueling (#16, #66), Contingency Crew Chief (#20), Munitions Upgrade (#74), Rapid Resupply (#18), Constellation Reconstitution (#91), two-pass ATO completion, persistent losses and cyber, ATO 2 order, timed final-turn exceptions, per-ATO VP tallies and cyber victory.
                 </p>
-                <h4>Automation limits — this is an assisted rules implementation</h4>
+                <h4>Instructor adjudication & classroom controls</h4>
                 <p>
-                  The full Player Guide is still absent. Token values come from the supplied card-reference tables; its introduction describes an app’s engine, so those values have not all been independently checked against token fronts/backs. Complex response chains, recovery, extra squadrons, offensive removal/discard effects, and most enabler-generated tokens require instructor rulings. Automated enablers are explicitly tagged. The CPU only plays automated effects, not unsupported cards. It does not use the old one-band / fixed 2+/3+ / 24-turn sandbox rules.
-                </p>
-                <p>
-                  Base/squadron hits pause for manual damage distribution and response checks. Infantry shielding and response chains are not automatically enforced. Instructor corrections below are logged; do not treat partial automation as a complete official-rules certification.
+                  Base/squadron hits pause for damage distribution and base-defense response checks (#38 Red Horse, #39 Resilient Bases, #29 Air Launched Decoy). Annex D tie-breaks and any classroom rule overrides remain available in the logged Instructor Adjudication panel below.
                 </p>
                 <h4>Source conflicts</h4>
                 <p>

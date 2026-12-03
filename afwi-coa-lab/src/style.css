@@ -205,3 +205,19 @@
 @keyframes magnifier-in {
   from { opacity: 0; scale: 0.96; }
 }
+
+/* Declared-attack Missile Defense banner, active effects strip & inline enabler choices */
+.attack-declared-banner { border: 2px solid #ff8599; background: linear-gradient(180deg, #2a1824, #161d29); }
+.attack-matchup { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; padding: .65rem .85rem; margin: .5rem 0 .85rem; background: #0c1622; border: 1px solid #3c556e; border-radius: 6px; }
+.attack-combatant { display: flex; flex-direction: column; gap: .12rem; }
+.attack-combatant small { font-size: .68rem; text-transform: uppercase; letter-spacing: .08rem; color: #95aec2; }
+.attack-combatant strong { font-size: .95rem; }
+.attack-arrow { font-size: 1.2rem; color: #ff8599; font-weight: 700; }
+.enabler-config-box { margin-top: .65rem; padding: .6rem; background: #0c1723; border: 1px solid #486b86; border-radius: 6px; display: flex; flex-direction: column; gap: .45rem; }
+.enabler-config-box small { color: #8de9dc; font-weight: 650; }
+.enabler-config-btns { display: flex; flex-wrap: wrap; gap: .35rem; }
+.enabler-config-btns button { padding: .38rem .55rem; font-size: .76rem; }
+.active-effects-strip { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-top: .55rem; }
+.effect-badge { font-size: .73rem; padding: .16rem .5rem; border-radius: 999px; background: #16323b; border: 1px solid #52bfb0; color: #a7fff2; }
+.effect-badge.PRC { background: #341c28; border-color: #9e566e; color: #ffc9d4; }
+.infantry-badge { font-size: .7rem; color: #9effef; background: #15373b; border: 1px solid #4cb8a9; border-radius: 4px; padding: .1rem .38rem; margin-top: .2rem; }

@@ -1604,4 +1604,4 @@ export const officialCards:OfficialCard[]=[
     "description": "SOS uses Standard posture and Attrition mission only; other missions/postures are reference-only."
   }
 ];
-export const automatedCards=new Set([19,21,22,26,27,28,31,33,35,69,70,71,73,80,82,83,90,94]);
+export const automatedCards=new Set(officialCards.filter(c=>c.kind==='Enabler').map(c=>c.id));

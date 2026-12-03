@@ -48,13 +48,12 @@ Automated:
 - Inactive squadron destruction with associated tokens, airborne survival until return/end of ATO, persistent token losses and destroyed squadron availability.
 - Two-pass ATO completion; 45-minute/3-minute practice clocks, 36-minute/2-minute competition clocks; final-turn time exception.
 - End-of-ATO casualty scoring (3/2/1 VP categories), base damage, cumulative score, cyber victory and ATO 2 order.
-- Eighteen enablers fully or partly automated, visibly tagged. Defensive Cyber Operations automates its degradation branch; cancellation still requires a ruling. Acquisition enablers roll first, then prompt for all eligible targets up to the resulting capacity; the CPU chooses its targets automatically.
+- All 68 Enabler cards (`#11..#44` US and `#65..#98` PRC) automated and playable by both human players and the CPU, including token generation, missile/SOF strikes, submarine/surface-ship auto-kills, offensive/defensive cyber (remove & discard), Aerial Refueling, Contingency Flying Crew Chief, Munitions Upgrade, Rapid Resupply, Constellation Reconstitution, Infantry SOF shielding, post-hit aircraft/squadron recovery, and card-cancel response windows.
+- Declared-attack Missile Defense sequence: clicking `⚡ Shoot` (or playing a missile-defense-eligible strike card) when eligible defenders are in the Weapon Engagement Zone declares the attack, displays the attacker and target, and waits for the defender to choose **Defend** or **Decline** before rolling the hit die.
 
-Instructor adjudication remains required:
+Instructor adjudication remains available for:
 
-- Full response/counter-response timing, damage cancellation, recovery, additional squadrons, special generation and many enablers.
-- Offensive removal/discard effects, Infantry shielding, certain location-specific interactions.
-- Site-hit damage allocation; a pending window pauses automatic play. Apply damage at the attacked location only, or record a cancellation/unused-damage ruling.
+- Site-hit damage allocation and classroom rule overrides.
 - Annex D tie-break sequence; the instructor records its winner and reason. A tied winner receives +1 VP.
 - Exact token stats not independently verified against every original token face/back. The Card Reference introduction describes another app's engine, so its table values are treated as supplied reference values, not independently certified official token data. The separate Player Guide was not among the supplied files.
 
@@ -107,4 +106,4 @@ npm test
 npm run build
 ```
 
-30 tests pass, covering real catalog counts, generation, exclusive activation/MAS, acquisition/stealth/AEW, weapon validation, ammo, casualty scoring, initiative/intel, cyber wins, site damage, Contingency non-splash, timed final turns, CPU ground/relaunch/ATO 2 replenishment, D4 roll validation records, save validation, and legacy behavior.
+32 tests pass, covering real catalog counts, all 68 automated enablers, declared-attack Missile Defense (`Defend` / `Decline` before rolling), generation, exclusive activation/MAS, acquisition/stealth/AEW, weapon validation, ammo, casualty scoring, initiative/intel, cyber wins, site damage, Contingency non-splash, timed final turns, CPU ground/relaunch/ATO 2 replenishment, D4 roll validation records, save validation, and legacy behavior.
