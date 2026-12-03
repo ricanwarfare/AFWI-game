@@ -15,11 +15,11 @@
 .setup-picker-toolbar { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; justify-content: space-between; margin: 1rem 0; }
 .setup-picker-toolbar button[aria-pressed="true"] { border-color: #6ee0d1; color: #a8fff2; }
 .setup-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 165px), 1fr)); gap: .75rem; }
-.setup-card-choice { border: 1px solid #375064; border-radius: 8px; padding: .55rem; background: #142533; cursor: pointer; }
+.setup-card-choice { display: flex; flex-direction: column; gap: .45rem; font-size: .875rem; border: 1px solid #375064; border-radius: 8px; padding: .55rem; background: #142533; cursor: pointer; }
 .setup-card-choice[data-selected="true"] { border-color: #6ee0d1; background: #1b353f; }
 .setup-card-choice:focus-within { outline: 2px solid #a8fff2; outline-offset: 2px; }
 .setup-card-choice small { padding: 0 .2rem .3rem; color: #b5c9d8; }
-.choice-title { display: flex; align-items: start; gap: .4rem; color: #e0eff5; font-weight: 650; }
+.choice-title { display: flex; flex-direction: row; align-items: start; gap: .4rem; color: #e0eff5; font-weight: 650; cursor: pointer; }
 .choice-title input { flex: none; }
 .coa-card-art { --art: #8acbff; --field: #103858; display: grid; position: relative; place-items: center; overflow: hidden; border-radius: 5px; min-height: 100px; margin-bottom: .5rem; background: radial-gradient(ellipse at 64% 30%, var(--field), #101c29 75%); color: var(--art); isolation: isolate; }
 .coa-card-art[data-side="PRC"] { --art: #ffaaa4; --field: #633334; }

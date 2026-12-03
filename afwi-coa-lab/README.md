@@ -4,7 +4,7 @@ A browser tabletop and CPU opponent using the supplied AFWI materials. Recreatio
 
 ## Start playing
 
-Open the single-file `AFWI-COA-Lab.html` in a browser, or run this project with Node.js 22.12+:
+Play online at https://ricanwarfare.github.io/AFWI-game/, or run this project locally with Node.js 22.12+:
 
 ```sh
 npm ci
@@ -13,11 +13,11 @@ npm run dev
 
 Open http://127.0.0.1:5173. The current source-backed mode is the default for new installations. If an older saved sandbox opens, click **Play SOS rules / CPU**. Source-backed campaigns and legacy saves are separate and do not overwrite one another.
 
-1. The Match step asks for CPU or local play, faction, and timing. The next steps show searchable squadron and enabler cards using the 108 numbered images supplied by the user. Choose 3–4 squadrons and up to six enablers per side. The Review step shows both selections. Use Back to adjust earlier choices.
+1. The Match step asks for CPU or local play, faction, and timing. The next steps show searchable squadron and enabler cards using the 108 numbered images supplied by the user (hover or tap `🔍` on any card to magnify it). Choose 3–4 squadrons and up to six enablers per side. The Review step shows both selections. Use Back to adjust earlier choices.
 2. Continue to initiative. Optionally sacrifice selected enablers for initiative modifiers. Roll initiative and cyber; the winner chooses who starts. CPU bids zero and chooses itself to start if it wins.
 3. Roll intel and begin the ATO. The ATO and turn clocks start here.
-4. Select a squadron and its deployment band; activate it. An activation generates the associated number of tokens and excludes MAS that turn. You may also play an enabler.
-5. On another turn, select a friendly token. Click a band to move within its movement range. Select a target to acquire or shoot with the matching weapon. Move, acquire, and shoot can each be used once, in any order, by different tokens. AEW/recon can use their additional acquisition attempt from the same token.
+4. Drag an available Squadron card onto a highlighted deployment band (or use its Deploy / Standoff button) to activate it. An activation generates the associated number of tokens and excludes MAS that turn. You may also drag an automated Enabler card onto the board (or click **Play effect**).
+5. On another turn, drag or select a friendly token on the board to see highlighted movement bands, acquisition ranges, and weapon ranges. Click `◎ Acquire` or `⚡ Shoot` directly on an in-range enemy token, Airbase, or Squadron card (or drag your token onto the target). The live D4 Dice & Validation tray shows the rolled dice, modifiers, and card/token requirement checks for every roll. Move, acquire, and shoot can each be used once, in any order, by different tokens. AEW/recon can use their additional acquisition attempt from the same token.
 6. End turn for the CPU response, or pass if you did nothing. Two consecutive passes end the ATO. There is no invented turn limit.
 7. Score and prepare ATO 2 using available cards. The original second side starts. Cyber persists; there is no second initiative bid or cyber roll. Play intel without advantage. Finish and tally the campaign.
 
@@ -107,4 +107,4 @@ npm test
 npm run build
 ```
 
-22 tests pass, covering real catalog counts, generation, exclusive activation/MAS, acquisition/stealth/AEW, weapon validation, ammo, casualty scoring, initiative/intel, cyber wins, site damage, timed final turns, CPU actions, campaign transition, save validation and legacy behavior. Browser checks verified selection, initiative/cyber, intel, 4-token fighter generation, automatic CPU response and event history.
+30 tests pass, covering real catalog counts, generation, exclusive activation/MAS, acquisition/stealth/AEW, weapon validation, ammo, casualty scoring, initiative/intel, cyber wins, site damage, Contingency non-splash, timed final turns, CPU ground/relaunch/ATO 2 replenishment, D4 roll validation records, save validation, and legacy behavior.

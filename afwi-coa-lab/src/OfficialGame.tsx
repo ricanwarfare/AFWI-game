@@ -408,7 +408,7 @@ export default function OfficialGame({
   // Resolve which friendly token executes an on-card Acquire / Shoot button click
   const resolveAcquirerForTarget = (targetId: string): Token | undefined => {
     if (!canAct) return undefined;
-    if (token) return canTokenAcquireTarget(token.id, targetId) ? token : undefined;
+    if (token && canTokenAcquireTarget(token.id, targetId)) return token;
     return s.tokens
       .filter(ft => ft.side === s.active && !ft.destroyed && canTokenAcquireTarget(ft.id, targetId))
       .sort((a, b) => spec(b).bonus - spec(a).bonus || spec(b).acquireRolls - spec(a).acquireRolls)[0];
@@ -419,7 +419,7 @@ export default function OfficialGame({
     const isSite = targetId.startsWith('base:') || targetId.startsWith('squad:');
     const tt = isSite ? undefined : s.tokens.find(t => t.id === targetId);
     const autoW: 'air' | 'surface' = isSite ? 'surface' : tt && spec(tt).kind === 'air' ? 'air' : 'surface';
-    if (token) return canTokenShootTarget(token.id, targetId) ? token : undefined;
+    if (token && canTokenShootTarget(token.id, targetId)) return token;
     return s.tokens
       .filter(ft => ft.side === s.active && !ft.destroyed && canTokenShootTarget(ft.id, targetId))
       .sort((a, b) => (spec(a)[autoW]?.hit ?? 9) - (spec(b)[autoW]?.hit ?? 9))[0];
@@ -1207,7 +1207,7 @@ export default function OfficialGame({
                                       onClick={() => executeDirectShoot(baseShooter, baseTargetId)}
                                     >
                                       ⚡ Shoot Base ({spec(baseShooter).surface!.hit}+
-                                      {!selectedToken ? ` · ${spec(baseShooter).name}` : ''})
+                                      {selectedToken?.id !== baseShooter.id ? ` · ${spec(baseShooter).name}` : ''})
                                     </button>
                                   )}
                                 </div>
@@ -1318,7 +1318,7 @@ export default function OfficialGame({
                                             onClick={() => executeDirectShoot(shooter, t.id)}
                                           >
                                             ⚡ Shoot ({neededShootRoll}+
-                                            {!selectedToken ? ` · ${spec(shooter).name}` : ''})
+                                            {selectedToken?.id !== shooter.id ? ` · ${spec(shooter).name}` : ''})
                                           </button>
                                         )}
                                         {!shootable && acquirable && acquirer && (
@@ -1328,7 +1328,7 @@ export default function OfficialGame({
                                             onClick={() => executeDirectAcquire(acquirer, t)}
                                           >
                                             ◎ Acquire ({neededAcquireRoll}+
-                                            {!selectedToken ? ` · ${spec(acquirer).name}` : ''})
+                                            {selectedToken?.id !== acquirer.id ? ` · ${spec(acquirer).name}` : ''})
                                           </button>
                                         )}
                                       </div>
@@ -1734,7 +1734,7 @@ export default function OfficialGame({
                                       onClick={() => executeDirectShoot(squadShooter, squadTargetId)}
                                     >
                                       ⚡ Shoot ({spec(squadShooter).surface!.hit}+
-                                      {!selectedToken ? ` · ${spec(squadShooter).name}` : ''})
+                                      {selectedToken?.id !== squadShooter.id ? ` · ${spec(squadShooter).name}` : ''})
                                     </button>
                                   )}
                                   <button

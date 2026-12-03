@@ -99,16 +99,35 @@ export function SetupWizard({ state, edit, prepare }: WizardProps) {
           {entries.map(entry => {
             const checked = picked.includes(entry.id);
             const locked = unavailable(entry.id);
+            const disabled = !checked && (locked || picked.length >= maximum);
             const unit = units.find(unit => unit.id === entry.unit);
+            const inputId = `setup-card-${entry.id}`;
             return (
-              <label className="setup-card-choice" key={entry.id} data-selected={checked}>
+              <div
+                className="setup-card-choice"
+                key={entry.id}
+                data-selected={checked}
+                onClick={e => {
+                  if (disabled) return;
+                  const el = e.target as HTMLElement;
+                  if (el.closest('button, input, label')) return;
+                  toggle(entry);
+                }}
+              >
                 <CardArt card={entry} lazy />
-                <span className="choice-title"><input type="checkbox" checked={checked}
-                  disabled={!checked && (locked || picked.length >= maximum)}
-                  onChange={() => toggle(entry)} />{entry.name}</span>
+                <label className="choice-title" htmlFor={inputId}>
+                  <input
+                    id={inputId}
+                    type="checkbox"
+                    checked={checked}
+                    disabled={disabled}
+                    onChange={() => toggle(entry)}
+                  />
+                  {entry.name}
+                </label>
                 <small>{locked ? 'Unavailable this ATO' : unit ? `${unit.generate} × ${unit.name}` :
                   automatedCards.has(entry.id) ? 'Automated effect' : 'Instructor ruling'} · #{entry.id}</small>
-              </label>
+              </div>
             );
           })}
         </div>
