@@ -221,3 +221,51 @@
 .effect-badge { font-size: .73rem; padding: .16rem .5rem; border-radius: 999px; background: #16323b; border: 1px solid #52bfb0; color: #a7fff2; }
 .effect-badge.PRC { background: #341c28; border-color: #9e566e; color: #ffc9d4; }
 .infantry-badge { font-size: .7rem; color: #9effef; background: #15373b; border: 1px solid #4cb8a9; border-radius: 4px; padding: .1rem .38rem; margin-top: .2rem; }
+
+/* Pre-Made COA Strategy Decks & Responsive Card Rankings Table */
+.setup-preset-bar { margin: 0 0 1rem; padding: .65rem .8rem; background: #0d1a26; border: 1px solid #324c63; border-radius: 7px; }
+.preset-pill-btn { padding: .35rem .6rem; font-size: .78rem; border-radius: 999px; background: #162b3d; border: 1px solid #486b86; }
+.preset-inspect-link { padding: .35rem .65rem; font-size: .78rem; border-color: #6ee0d1; color: #9effef; background: transparent; margin-left: auto; }
+
+.strategy-roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.strategy-summary-card { display: flex; flex-direction: column; gap: .45rem; margin-bottom: 0; border-width: 1px; container-type: inline-size; }
+.strategy-summary-card.PRC { border-color: #643c4d; }
+.strategy-summary-card.selected-strategy-card { outline: 2px solid #6ee0d1; outline-offset: 2px; background: #152838; }
+.strategy-summary-card.PRC.selected-strategy-card { outline-color: #ff9aac; background: #261924; }
+.strategy-card-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.strategy-tier-badge { font-size: .72rem; font-weight: 700; padding: .16rem .5rem; border-radius: 999px; letter-spacing: .04rem; }
+.strategy-tier-badge.s-tier { background: #17443f; border: 1px solid #6ee0d1; color: #a7fff2; }
+.strategy-tier-badge.a-tier { background: #2f2a19; border: 1px solid #e8c782; color: #ffe5ad; }
+.strategy-wr-pill { font-size: .8rem; color: #cde2f0; }
+.strategy-wr-pill b { color: #6ee0d1; font-size: .95rem; }
+.strategy-summary-card.PRC .strategy-wr-pill b { color: #ffb3c1; }
+.strategy-mini-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; padding: .55rem .65rem; background: #0c1722; border: 1px solid #293f52; border-radius: 6px; margin-bottom: .35rem; }
+.strategy-mini-metrics span { display: flex; flex-direction: column; font-size: .82rem; color: #e4eff7; }
+.strategy-mini-metrics small { font-size: .68rem; color: #91abc0; }
+.strategy-card-footer { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: auto; }
+.strategy-card-footer button { flex: 1 1 auto; padding: .5rem .65rem; font-size: .8rem; }
+
+.strategy-detail-panel { border-color: #497594; }
+.strategy-detail-panel.PRC { border-color: #8a4e64; }
+.strategy-detail-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.2rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.strategy-cta-stack { display: flex; flex-direction: column; gap: .5rem; min-width: min(100%, 260px); }
+.strategy-playbook-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1rem; }
+.strategy-playbook-grid .mas-subbox { margin-top: 0; }
+.strategy-steps-list { margin: 0; padding-left: 1.25rem; font-size: .86rem; display: flex; flex-direction: column; gap: .45rem; }
+@media (max-width: 950px) { .strategy-playbook-grid { grid-template-columns: 1fr; } }
+
+.strategy-table-wrapper { overflow: auto; max-inline-size: 100%; max-block-size: min(540px, 75vh); container-type: inline-size; border: 1px solid #2b4156; border-radius: 6px; }
+.strategy-rank-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .84rem; text-align: left; }
+.strategy-rank-table thead { position: sticky; inset-block-start: 0; z-index: 2; background: #16293b; }
+.strategy-rank-table th, .strategy-rank-table td { padding: .6rem .75rem; border-bottom: 1px solid #24384a; vertical-align: middle; }
+.strategy-rank-table tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: #0f1c29; font-weight: 600; }
+@container (width < 640px) {
+  .strategy-rank-table, .strategy-rank-table thead, .strategy-rank-table tbody, .strategy-rank-table tr, .strategy-rank-table th, .strategy-rank-table td { display: block; }
+  .strategy-rank-table thead { display: none; }
+  .strategy-rank-table tr { border-bottom: 2px solid #355068; padding-block: .35rem; }
+  .strategy-rank-table tbody th { position: static; background: #142536; }
+  .strategy-rank-table td:nth-child(2)::before { content: "Type: "; color: #8faabc; }
+  .strategy-rank-table td:nth-child(3)::before { content: "Win Rate: "; color: #8faabc; }
+  .strategy-rank-table td:nth-child(4)::before { content: "Avg Margin: "; color: #8faabc; }
+  .strategy-rank-table td:nth-child(5)::before { content: "Cyber-4 Win: "; color: #8faabc; }
+}

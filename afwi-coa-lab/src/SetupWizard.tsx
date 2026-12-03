@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { automatedCards, officialCards, units, type OfficialCard, type Side } from './official-data';
 import { card, deckErrors, other, type OfficialState } from './official-engine';
 import { CardArt } from './CardArt';
+import { STRATEGY_DECKS } from './strategy-decks';
+import { buildLegalDeckFromPreset } from './StrategyDecks';
 
 const stepNames = ['Match', 'Squadrons', 'Enablers', 'Review', 'Initiative', 'Intel'];
 
@@ -21,9 +23,10 @@ type WizardProps = {
   state: OfficialState;
   edit: (change: (draft: OfficialState) => void) => void;
   prepare: () => void;
+  onOpenStrategyDecks?: () => void;
 };
 
-export function SetupWizard({ state, edit, prepare }: WizardProps) {
+export function SetupWizard({ state, edit, prepare, onOpenStrategyDecks }: WizardProps) {
   const [step, setStep] = useState(state.ato === 1 ? 0 : 1);
   const [side, setSide] = useState<Side>(state.human);
   const [filter, setFilter] = useState('');
@@ -93,6 +96,31 @@ export function SetupWizard({ state, edit, prepare }: WizardProps) {
             </button>)}
           </div>
           <label>Find a card<input type="search" value={filter} onChange={e => setFilter(e.target.value)} placeholder="Card name or number" /></label>
+        </div>
+        <div className="setup-preset-bar">
+          <div className="row" style={{ alignItems: 'center' }}>
+            <strong style={{ fontSize: '.82rem' }}>Quick-load {side} Strategy Deck:</strong>
+            {STRATEGY_DECKS.filter(d => d.side === side).map(preset => (
+              <button
+                key={preset.id}
+                type="button"
+                className="preset-pill-btn"
+                onClick={() =>
+                  edit(draft => {
+                    draft.decks[side] = buildLegalDeckFromPreset(preset, draft.spent, draft.destroyedSquadrons);
+                    if (side === draft.human) draft.title = `${preset.side} — ${preset.name}`;
+                  })
+                }
+              >
+                {preset.name} ({preset.winRate.toFixed(0)}% WR)
+              </button>
+            ))}
+            {onOpenStrategyDecks && (
+              <button type="button" className="preset-inspect-link" onClick={onOpenStrategyDecks}>
+                Inspect all Strategy Decks →
+              </button>
+            )}
+          </div>
         </div>
         {state.cpu && side !== state.human && step === 2 && <p className="muted">The CPU plays enablers with automated effects.</p>}
         <div className="setup-card-grid">

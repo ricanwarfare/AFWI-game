@@ -2119,8 +2119,16 @@ export function nextOfficialATO(s: OfficialState): OfficialState {
   n.initiative = null;
   n.phase = 'setup';
   n.clock = { atoDeadline: null, turnDeadline: null, expired: false, finalSide: null };
-  for (const side of ['US', 'PRC'] as const)
-    n.decks[side] = n.decks[side].filter(id => !n.spent.includes(id) && !n.destroyedSquadrons.includes(id));
+  for (const side of ['US', 'PRC'] as const) {
+    let sqKept = 0,
+      enKept = 0;
+    n.decks[side] = n.decks[side].filter(id => {
+      if (n.spent.includes(id) || n.destroyedSquadrons.includes(id)) return false;
+      if (card(id).kind === 'Squadron') return sqKept++ < 4;
+      if (card(id).kind === 'Enabler') return enKept++ < 6;
+      return true;
+    });
+  }
   if (n.cpu) {
     const cpuSide = other(n.human),
       deck = n.decks[cpuSide];

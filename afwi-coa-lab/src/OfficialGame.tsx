@@ -14,6 +14,7 @@ import {
 import { SetupWizard, SetupProgress } from './SetupWizard';
 import { CardArt, CardMagnifierProvider, CardPreviewChip, SquadBack, TokenArt } from './CardArt';
 import { ArtworkProvider, ArtworkManager } from './ArtworkLibrary';
+import { StrategyDecksView, buildLegalDeckFromPreset } from './StrategyDecks';
 
 const KEY = 'afwi-sos-sourced-v2';
 
@@ -811,7 +812,7 @@ export default function OfficialGame({
         Supplied AFWI cards and September 2026 SOS guide · All 68 enablers & declared-attack missile defense automated · Recreational tabletop only
       </div>
       <nav aria-label="Primary">
-        {['Play', 'Card reference', 'Card artwork', 'COA & history', 'Rules status'].map(x => (
+        {['Play', 'Strategy decks', 'Card reference', 'Card artwork', 'COA & history', 'Rules status'].map(x => (
           <button key={x} onClick={() => V(x)} className={view === x ? 'active' : ''}>
             {x}
           </button>
@@ -874,6 +875,7 @@ export default function OfficialGame({
                     key={`${s.ato}-${setupRevision}`}
                     state={s}
                     edit={edit}
+                    onOpenStrategyDecks={() => V('Strategy decks')}
                     prepare={() => {
                       Bid([]);
                       OtherBid([]);
@@ -2499,6 +2501,48 @@ export default function OfficialGame({
                   </>
                 )}
               </>
+            )}
+
+            {view === 'Strategy decks' && (
+              <StrategyDecksView
+                state={s}
+                onApplyDeck={(preset, asOpponent) => {
+                  edit(n => {
+                    n.decks[preset.side] = buildLegalDeckFromPreset(preset, n.spent, n.destroyedSquadrons);
+                    if (!asOpponent && preset.side === n.human) {
+                      n.title = `${preset.side} — ${preset.name}`;
+                    }
+                  });
+                  V('Play');
+                  M(`Loaded ${preset.side} pre-made deck: ${preset.name} (4 Squadrons, 6 Enablers)`);
+                }}
+                onStartCampaignWithDeck={(preset, opponentPreset) => {
+                  if (s.phase !== 'setup' && !confirm('Start a new SOS campaign loaded with this pre-made strategy deck?')) {
+                    return;
+                  }
+                  const fresh = officialInitial(preset.side, true, s.mode);
+                  fresh.decks[preset.side] = buildLegalDeckFromPreset(preset);
+                  fresh.title = `${preset.side} — ${preset.name}`;
+                  if (opponentPreset) {
+                    fresh.decks[opponentPreset.side] = buildLegalDeckFromPreset(opponentPreset);
+                  }
+                  U(p => [...p.slice(-29), s]);
+                  set(fresh);
+                  restartSetup(v => v + 1);
+                  S('');
+                  T('');
+                  Q(0);
+                  Bid([]);
+                  OtherBid([]);
+                  setConfiguringEnabler(null);
+                  V('Play');
+                  M(
+                    opponentPreset
+                      ? `Championship Duel ready: ${preset.name} vs ${opponentPreset.name}`
+                      : `New campaign loaded with ${preset.side} deck: ${preset.name}`,
+                  );
+                }}
+              />
             )}
 
             {view === 'Card artwork' && <ArtworkManager />}

@@ -236,3 +236,38 @@ test('newly automated enabler categories: token generation, offensive cyber, sub
   assert.equal(rec.tokens.find(t => t.id === 'us-f16')!.destroyed, false);
   assert.equal(rec.tokens.find(t => t.id === 'us-f16')!.band, 1);
 });
+
+import { STRATEGY_DECKS, buildLegalDeckFromPreset } from '../src/strategy-decks';
+
+test('all 10 pre-made strategy decks and ATO 2 reserve plans pass SOS deck validation; Aerial Refueling 5th squadron trims cleanly for ATO 2', () => {
+  assert.equal(STRATEGY_DECKS.length, 10);
+  assert.equal(STRATEGY_DECKS.filter(d => d.side === 'US').length, 5);
+  assert.equal(STRATEGY_DECKS.filter(d => d.side === 'PRC').length, 5);
+
+  for (const preset of STRATEGY_DECKS) {
+    assert.equal(preset.squadrons.length, 4, `${preset.id} has 4 squadrons`);
+    assert.equal(preset.enablers.length, 6, `${preset.id} has 6 enablers`);
+    const s = officialInitial(preset.side, true);
+    s.decks[preset.side] = buildLegalDeckFromPreset(preset);
+    assert.deepEqual(deckErrors(s, preset.side), [], `${preset.id} ATO 1 valid`);
+
+    // Simulate ATO 2 after spending 1U cards and losing 1 squadron
+    const spent1U = preset.enablers.filter(id => officialCards.find(c => c.id === id)!.use.includes('1U'));
+    const destroyed = [preset.squadrons[0]];
+    const s2 = officialInitial(preset.side, true);
+    s2.ato = 2;
+    s2.spent = spent1U;
+    s2.destroyedSquadrons = destroyed;
+    s2.decks[preset.side] = buildLegalDeckFromPreset(preset, spent1U, destroyed);
+    assert.deepEqual(deckErrors(s2, preset.side), [], `${preset.id} ATO 2 reserve backfill valid`);
+  }
+
+  // Verify 5th squadron added via #16 Aerial Refueling trims back to <= 4 on nextOfficialATO
+  let ar = play();
+  ar.decks.US = [5, 6, 8, 9, 16, 19, 21, 22, 26, 27];
+  ar = playEnabler(ar, 16, { squadron: 1 });
+  assert.equal(ar.decks.US.filter(id => officialCards.find(c => c.id === id)!.kind === 'Squadron').length, 5);
+  ar.phase = 'score';
+  ar = nextOfficialATO(ar);
+  assert.deepEqual(deckErrors(ar, 'US'), []);
+});
