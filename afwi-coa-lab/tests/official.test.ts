@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import{officialCards,units,automatedCards}from'../src/official-data';
-import{officialInitial,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,recordActionNote,type OfficialState}from'../src/official-engine';
+import{officialInitial,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,recordActionNote,liveScoreBreakdown,adjustScore,type OfficialState}from'../src/official-engine';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 function play():OfficialState{let s=prepareOfficial(officialInitial());s.phase='play';s.clock.atoDeadline=Date.now()+100000;s.clock.turnDeadline=Date.now()+100000;return s;}
@@ -277,4 +277,27 @@ test('action log records custom notes alongside engine actions', () => {
   s = recordActionNote(s, 'Confirmed ROE for Band 3');
   assert.ok(s.history.at(-1)!.includes('NOTE (US): Confirmed ROE for Band 3'));
   assert.throws(() => recordActionNote(s, '   '), /Enter an action or note/);
+});
+
+test('live Score Keeper computes real-time VP breakdown and manual adjustments persist through scoreATO', () => {
+  let s = play();
+  s = activate(s, 5, 1); // 4 US F-22s
+  s.tokens[0].destroyed = true; // 1 VP to PRC
+  s.squadrons.find(q => q.card === 60)!.damage = 2; // 2 VP to US
+  s.baseDamage.PRC = 2; // 2 VP to US
+
+  const usLive = liveScoreBreakdown(s, 'US');
+  const prcLive = liveScoreBreakdown(s, 'PRC');
+  assert.equal(usLive.squadronVp, 2);
+  assert.equal(usLive.baseDmgVp, 2);
+  assert.equal(usLive.projectedTotal, 4);
+  assert.equal(prcLive.lightVp, 1);
+  assert.equal(prcLive.projectedTotal, 1);
+
+  s = adjustScore(s, 'US', 2, 'Objective bonus');
+  assert.equal(liveScoreBreakdown(s, 'US').projectedTotal, 6);
+  s.phase = 'score';
+  s = scoreATO(s);
+  assert.equal(s.scores.US, 6);
+  assert.equal(s.scores.PRC, 1);
 });

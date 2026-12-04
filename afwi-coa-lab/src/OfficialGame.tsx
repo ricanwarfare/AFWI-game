@@ -8,7 +8,7 @@ import {
   dismissDamage, manualCard, resolveEnablerAcquisition, instructorGenerate,
   hasBlockingWindow, effectiveAirRange, resolvePendingAttack, resolvePendingCardCancel,
   resolvePendingRemove, resolvePendingDiscard, resolvePendingReaction,
-  recordActionNote,
+  recordActionNote, liveScoreBreakdown, adjustScore,
   ENABLER_SPAWN_UNIT, PURE_RESPONSE_CARDS, PLASSF_CARDS, cardAvailableInHand,
   type OfficialState, type OAction, type Token, type RollRecord, type EnablerOptions,
 } from './official-engine';
@@ -1124,30 +1124,71 @@ export default function OfficialGame({
                 {['play', 'score', 'finished'].includes(s.phase) && (
                   <div className={`official-play-layout ${logCollapsed ? 'log-collapsed' : ''}`}>
                     <div className="official-play-main">
-                    {/* 1. Compact Campaign Score & Clocks Bar */}
+                    {/* 1. Live Score Keeper & Clocks Bar */}
                     <div className="bottom-grid">
-                      {(['US', 'PRC'] as const).map(side => (
-                        <section className="panel compact-score-panel" key={side}>
-                          <div className="section-title">
-                            <h3 className={side}>{side}</h3>
-                            <span className="muted">ATO VP: {s.atoScores[side].join(' / ') || 'Pending tally'}</span>
-                          </div>
-                          <div className="official-score">
-                            <span>
-                              {s.scores[side]}
-                              <small>Campaign VP</small>
-                            </span>
-                            <span>
-                              {s.cyber[side]}
-                              <small>Cyber / 4</small>
-                            </span>
-                            <span>
-                              {s.baseDamage[side]}/3
-                              <small>Base dmg</small>
-                            </span>
-                          </div>
-                        </section>
-                      ))}
+                      {(['US', 'PRC'] as const).map(side => {
+                        const sb = liveScoreBreakdown(s, side);
+                        const oppSb = liveScoreBreakdown(s, other(side));
+                        const diff = sb.projectedTotal - oppSb.projectedTotal;
+                        return (
+                          <section className="panel compact-score-panel score-keeper-panel" key={side} aria-label={`${side} score keeper`}>
+                            <div className="section-title">
+                              <h3 className={side}>
+                                {side} Score Keeper
+                                {diff > 0 && <span className="score-lead-pill">+{diff} Lead</span>}
+                                {diff === 0 && sb.projectedTotal > 0 && <span className="score-lead-pill tied">Tied</span>}
+                              </h3>
+                              <span className="muted">
+                                {s.atoScores[side].length
+                                  ? `Tallied ATO: ${s.atoScores[side].join(' / ')}`
+                                  : `Live ATO ${s.ato}: +${sb.currentAtoVp} VP`}
+                              </span>
+                            </div>
+                            <div className="official-score">
+                              <span>
+                                {sb.projectedTotal}
+                                <small>{s.phase === 'play' ? 'Live Total VP' : 'Campaign VP'}</small>
+                              </span>
+                              <span>
+                                {s.cyber[side]}
+                                <small>Cyber / 4</small>
+                              </span>
+                              <span>
+                                {s.baseDamage[side]}/3
+                                <small>Base dmg</small>
+                              </span>
+                            </div>
+                            <div className="score-breakdown-strip" aria-label={`${side} VP breakdown`}>
+                              <span>Heavy (3): {sb.heavyVp}</span>
+                              <span>Squads (2): {sb.squadronVp}</span>
+                              <span>Air/UAS (1): {sb.lightVp}</span>
+                              <span>Base (1): {sb.baseDmgVp}</span>
+                              {sb.adjustment !== 0 && (
+                                <span className="score-adj-chip">
+                                  Manual: {sb.adjustment > 0 ? `+${sb.adjustment}` : sb.adjustment}
+                                </span>
+                              )}
+                            </div>
+                            <div className="score-keeper-controls">
+                              <span className="muted">Manual VP:</span>
+                              <button
+                                type="button"
+                                aria-label={`Subtract 1 VP from ${side}`}
+                                onClick={() => update(n => adjustScore(n, side, -1))}
+                              >
+                                -1
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Add 1 VP to ${side}`}
+                                onClick={() => update(n => adjustScore(n, side, 1))}
+                              >
+                                +1
+                              </button>
+                            </div>
+                          </section>
+                        );
+                      })}
                       <section className="panel compact-score-panel">
                         <div className="section-title">
                           <h3>Clocks</h3>

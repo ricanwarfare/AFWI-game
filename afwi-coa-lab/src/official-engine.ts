@@ -122,6 +122,7 @@ export type OfficialState = {
   cyber: Record<Side, number>;
   scores: Record<Side, number>;
   atoScores: Record<Side, number[]>;
+  scoreAdjustments: Record<Side, number>;
   decksByATO: Record<string, number[]>;
   decks: Record<Side, number[]>;
   squadrons: Squadron[];
@@ -283,6 +284,7 @@ export function officialInitial(
     cyber: { US: 1, PRC: 1 },
     scores: { US: 0, PRC: 0 },
     atoScores: { US: [], PRC: [] },
+    scoreAdjustments: { US: 0, PRC: 0 },
     decksByATO: {},
     decks: {
       US: [5, 6, 8, 9, 19, 21, 22, 26, 27, 28],
@@ -2089,6 +2091,72 @@ export function endOfficialTurn(s: OfficialState, pass = false): OfficialState {
   return n;
 }
 
+export type LiveScoreBreakdown = {
+  heavyCount: number;
+  heavyVp: number;
+  lightCount: number;
+  lightVp: number;
+  squadronCount: number;
+  squadronVp: number;
+  baseDmgCount: number;
+  baseDmgVp: number;
+  currentAtoVp: number;
+  priorAtoVp: number;
+  adjustment: number;
+  projectedTotal: number;
+};
+
+export function liveScoreBreakdown(s: OfficialState, side: Side): LiveScoreBreakdown {
+  const enemy = other(side);
+  const deadEnemyTokens = s.tokens.filter(t => t.side === enemy && t.destroyed);
+  const heavyTokens = deadEnemyTokens.filter(t => spec(t).vp >= 3);
+  const lightTokens = deadEnemyTokens.filter(t => spec(t).vp < 3);
+  const heavyVp = heavyTokens.reduce((v, t) => v + spec(t).vp, 0);
+  const lightVp = lightTokens.reduce((v, t) => v + spec(t).vp, 0);
+  const squadronCount = s.squadrons.filter(q => q.side === enemy && q.damage >= 2).length;
+  const squadronVp = squadronCount * 2;
+  const baseDmgCount = s.baseDamage[enemy];
+  const baseDmgVp = baseDmgCount;
+  const currentAtoVp =
+    s.atoScores[side][s.ato - 1] !== undefined
+      ? s.atoScores[side][s.ato - 1]
+      : heavyVp + lightVp + squadronVp + baseDmgVp;
+  const priorAtoVp = s.ato === 2 ? (s.atoScores[side][0] ?? 0) : 0;
+  const adjustment = s.scoreAdjustments?.[side] ?? 0;
+  const projectedTotal = Math.max(0, priorAtoVp + currentAtoVp + adjustment);
+  return {
+    heavyCount: heavyTokens.length,
+    heavyVp,
+    lightCount: lightTokens.length,
+    lightVp,
+    squadronCount,
+    squadronVp,
+    baseDmgCount,
+    baseDmgVp,
+    currentAtoVp,
+    priorAtoVp,
+    adjustment,
+    projectedTotal,
+  };
+}
+
+export function adjustScore(s: OfficialState, side: Side, delta: number, reason?: string): OfficialState {
+  const n = structuredClone(s);
+  if (!n.scoreAdjustments) n.scoreAdjustments = { US: 0, PRC: 0 };
+  n.scoreAdjustments[side] = (n.scoreAdjustments[side] || 0) + delta;
+  if (n.phase === 'score' || n.phase === 'finished') {
+    n.scores[side] = Math.max(
+      0,
+      n.atoScores[side].reduce((a, b) => a + b, 0) + n.scoreAdjustments[side],
+    );
+  }
+  log(
+    n,
+    `Score Keeper: ${side} ${delta >= 0 ? `+${delta}` : delta} VP${reason?.trim() ? ` (${reason.trim()})` : ''}`,
+  );
+  return n;
+}
+
 export function scoreATO(s: OfficialState): OfficialState {
   const n = structuredClone(s);
   if (n.phase !== 'score') return n;
@@ -2103,7 +2171,10 @@ export function scoreATO(s: OfficialState): OfficialState {
         n.squadrons.filter(q => q.side === enemy && q.damage >= 2).length * 2 +
         n.baseDamage[enemy];
     n.atoScores[side][n.ato - 1] = score;
-    n.scores[side] = n.atoScores[side].reduce((a, b) => a + b, 0);
+    n.scores[side] = Math.max(
+      0,
+      n.atoScores[side].reduce((a, b) => a + b, 0) + (n.scoreAdjustments?.[side] || 0),
+    );
     log(n, `${side} ATO ${n.ato}: ${score} VP (campaign ${n.scores[side]})`);
   }
   n.destroyedSquadrons = [...new Set([...n.destroyedSquadrons, ...n.squadrons.filter(q => q.damage >= 2).map(q => q.card)])];
@@ -2506,6 +2577,7 @@ export function parseOfficial(raw: string): OfficialState {
   const s = JSON.parse(raw);
   if (s?.version === 2) {
     if (s.decksByATO === undefined) s.decksByATO = {};
+    if (s.scoreAdjustments === undefined) s.scoreAdjustments = { US: 0, PRC: 0 };
     if (s.pendingAcquire === undefined) s.pendingAcquire = null;
     if (s.rolls === undefined) s.rolls = [];
     if (s.discarded === undefined) s.discarded = [];

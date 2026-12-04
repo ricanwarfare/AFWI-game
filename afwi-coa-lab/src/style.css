@@ -318,3 +318,12 @@
   .official-play-layout, .official-play-layout.log-collapsed { grid-template-columns: 1fr; }
   .action-log-sidebar { position: static; max-height: 420px; }
 }
+
+/* Live Score Keeper breakdown & manual +/- controls */
+.score-keeper-panel .section-title h3 { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+.score-lead-pill { font-size: .7rem; font-weight: 700; padding: .12rem .45rem; border-radius: 999px; background: #18443f; border: 1px solid #6ee0d1; color: #a7fff2; }
+.score-lead-pill.tied { background: #2c2d35; border-color: #8ca4b8; color: #dce8f2; }
+.score-breakdown-strip { display: flex; flex-wrap: wrap; gap: .35rem .6rem; margin-top: .55rem; padding-top: .45rem; border-top: 1px solid #24394c; font-size: .74rem; color: #b5cbe0; font-variant-numeric: tabular-nums; }
+.score-adj-chip { color: #8de9dc; font-weight: 650; }
+.score-keeper-controls { display: flex; align-items: center; gap: .35rem; margin-top: .45rem; }
+.score-keeper-controls button { padding: .18rem .52rem; font-size: .76rem; font-weight: 700; min-width: 32px; }
