@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import{officialCards,units,automatedCards}from'../src/official-data';
-import{officialInitial,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,type OfficialState}from'../src/official-engine';
+import{officialInitial,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,recordActionNote,type OfficialState}from'../src/official-engine';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 function play():OfficialState{let s=prepareOfficial(officialInitial());s.phase='play';s.clock.atoDeadline=Date.now()+100000;s.clock.turnDeadline=Date.now()+100000;return s;}
@@ -270,4 +270,11 @@ test('all 10 pre-made strategy decks and ATO 2 reserve plans pass SOS deck valid
   ar.phase = 'score';
   ar = nextOfficialATO(ar);
   assert.deepEqual(deckErrors(ar, 'US'), []);
+});
+
+test('action log records custom notes alongside engine actions', () => {
+  let s = play();
+  s = recordActionNote(s, 'Confirmed ROE for Band 3');
+  assert.ok(s.history.at(-1)!.includes('NOTE (US): Confirmed ROE for Band 3'));
+  assert.throws(() => recordActionNote(s, '   '), /Enter an action or note/);
 });

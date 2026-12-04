@@ -2159,6 +2159,15 @@ export function finishOfficial(s: OfficialState): OfficialState {
   n.winner = n.scores.US > n.scores.PRC ? 'US' : 'PRC';
   n.reason = 'Attrition victory points';
   n.phase = 'finished';
+  log(n, `Campaign finished: ${n.winner} wins (${n.scores.US}–${n.scores.PRC}, ${n.reason})`);
+  return n;
+}
+
+export function recordActionNote(s: OfficialState, note: string): OfficialState {
+  const trimmed = note.trim();
+  if (!trimmed) throw Error('Enter an action or note to record');
+  const n = structuredClone(s);
+  log(n, `NOTE (${n.active}): ${trimmed}`);
   return n;
 }
 

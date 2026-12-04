@@ -8,6 +8,7 @@ import {
   dismissDamage, manualCard, resolveEnablerAcquisition, instructorGenerate,
   hasBlockingWindow, effectiveAirRange, resolvePendingAttack, resolvePendingCardCancel,
   resolvePendingRemove, resolvePendingDiscard, resolvePendingReaction,
+  recordActionNote,
   ENABLER_SPAWN_UNIT, PURE_RESPONSE_CARDS, PLASSF_CARDS, cardAvailableInHand,
   type OfficialState, type OAction, type Token, type RollRecord, type EnablerOptions,
 } from './official-engine';
@@ -138,6 +139,145 @@ function DiceValidationTray({
   );
 }
 
+type LogFilter = 'All' | 'US' | 'PRC' | 'Combat' | 'Enablers';
+
+function parseHistoryEntry(raw: string) {
+  const splitIdx = raw.indexOf(' · ');
+  const stamp = splitIdx >= 0 && raw.startsWith('ATO ') ? raw.slice(0, splitIdx) : '';
+  const body = stamp ? raw.slice(splitIdx + 3) : raw;
+  const tag: 'US' | 'PRC' | 'NOTE' | 'SYS' = body.startsWith('NOTE')
+    ? 'NOTE'
+    : /\bUS\b/.test(body) && !/\bPRC\b/.test(body.split(' ')[0])
+      ? 'US'
+      : /\bPRC\b/.test(body) && !/\bUS\b/.test(body.split(' ')[0])
+        ? 'PRC'
+        : body.startsWith('US ')
+          ? 'US'
+          : body.startsWith('PRC ')
+            ? 'PRC'
+            : 'SYS';
+  return { stamp: stamp.replace('ATO ', 'A').replace(' / Turn ', '·T'), body, tag };
+}
+
+function ActionLogSidebar({
+  history,
+  collapsed,
+  onToggleCollapse,
+  onRecordNote,
+  onExportLog,
+}: {
+  history: string[];
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  onRecordNote: (note: string) => void;
+  onExportLog: () => void;
+}) {
+  const [filter, setFilter] = useState<LogFilter>('All');
+  const [noteInput, setNoteInput] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  const entries = [...history]
+    .map((raw, idx) => ({ raw, seq: idx + 1, ...parseHistoryEntry(raw) }))
+    .reverse()
+    .filter(item => {
+      if (filter === 'US') return /\bUS\b/.test(item.body);
+      if (filter === 'PRC') return /\bPRC\b/.test(item.body);
+      if (filter === 'Combat') {
+        return /(moved|acquisition|shot|hit|destroyed|missile defense|Attack declared|Site hit|Allocated|Relaunch)/i.test(
+          item.body,
+        );
+      }
+      if (filter === 'Enablers') return /#\d+|enabler|cyber|cancel|recovered/i.test(item.body);
+      return true;
+    });
+
+  return (
+    <aside className={`panel action-log-sidebar ${collapsed ? 'is-collapsed' : ''}`} aria-label="Action log">
+      <div className="section-title action-log-header">
+        <h3>
+          Action Log <span className="action-log-count">{history.length}</span>
+        </h3>
+        <button type="button" className="action-log-toggle" onClick={onToggleCollapse}>
+          {collapsed ? 'Show' : 'Hide'}
+        </button>
+      </div>
+
+      {!collapsed && (
+        <>
+          <div className="action-log-filters" role="group" aria-label="Filter recorded actions">
+            {(['All', 'US', 'PRC', 'Combat', 'Enablers'] as const).map(f => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={filter === f}
+                className={filter === f ? 'active' : ''}
+                onClick={() => setFilter(f)}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+
+          <form
+            className="action-log-form"
+            onSubmit={e => {
+              e.preventDefault();
+              if (!noteInput.trim()) return;
+              onRecordNote(noteInput);
+              setNoteInput('');
+            }}
+          >
+            <input
+              type="text"
+              aria-label="Record custom action or note"
+              value={noteInput}
+              onChange={e => setNoteInput(e.target.value)}
+              placeholder="Record action or note…"
+            />
+            <button type="submit" disabled={!noteInput.trim()}>
+              Record
+            </button>
+          </form>
+
+          <ol className="action-log-list" aria-live="polite">
+            {entries.map(item => (
+              <li key={item.seq} className={`action-log-item tag-${item.tag}`}>
+                <div className="action-log-meta">
+                  <span className="action-log-seq">#{item.seq}</span>
+                  {item.stamp && <span className="action-log-stamp">{item.stamp}</span>}
+                  <span className={`action-log-tag ${item.tag}`}>{item.tag}</span>
+                </div>
+                <p>{item.body}</p>
+              </li>
+            ))}
+            {!entries.length && <li className="muted">No actions match this filter yet.</li>}
+          </ol>
+
+          <div className="action-log-footer">
+            <button type="button" onClick={onExportLog}>
+              Export .txt
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(history.join('\n'));
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                } catch {
+                  onExportLog();
+                }
+              }}
+            >
+              {copied ? '✓ Copied' : 'Copy log'}
+            </button>
+          </div>
+        </>
+      )}
+    </aside>
+  );
+}
+
 export default function OfficialGame({
   human,
   cpu,
@@ -180,6 +320,7 @@ export default function OfficialGame({
   const [dragBoardEnabler, setDragBoardEnabler] = useState(false);
   const [inspectedRollId, setInspectedRollId] = useState('');
   const [configuringEnabler, setConfiguringEnabler] = useState<number | null>(null);
+  const [logCollapsed, setLogCollapsed] = useState(false);
 
   const responderSide: Side = s.pendingCardCancel
     ? s.pendingCardCancel.cancellerSide
@@ -981,7 +1122,8 @@ export default function OfficialGame({
                 )}
 
                 {['play', 'score', 'finished'].includes(s.phase) && (
-                  <>
+                  <div className={`official-play-layout ${logCollapsed ? 'log-collapsed' : ''}`}>
+                    <div className="official-play-main">
                     {/* 1. Compact Campaign Score & Clocks Bar */}
                     <div className="bottom-grid">
                       {(['US', 'PRC'] as const).map(side => (
@@ -2498,7 +2640,15 @@ export default function OfficialGame({
                         })}
                       </div>
                     </section>
-                  </>
+                    </div>
+                    <ActionLogSidebar
+                      history={s.history}
+                      collapsed={logCollapsed}
+                      onToggleCollapse={() => setLogCollapsed(v => !v)}
+                      onRecordNote={note => update(n => recordActionNote(n, note))}
+                      onExportLog={() => download('afwi-sos-action-log.txt', officialWorksheet(s))}
+                    />
+                  </div>
                 )}
               </>
             )}
