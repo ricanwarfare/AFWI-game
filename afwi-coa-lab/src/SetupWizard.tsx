@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { automatedCards, officialCards, units, type OfficialCard, type Side } from './official-data';
-import { card, deckErrors, other, type OfficialState } from './official-engine';
+import { assignCpuStrategyDecks, card, deckErrors, other, type OfficialState } from './official-engine';
 import { CardArt } from './CardArt';
 import { STRATEGY_DECKS } from './strategy-decks';
 import { buildLegalDeckFromPreset } from './StrategyDecks';
@@ -75,10 +75,22 @@ export function SetupWizard({ state, edit, prepare, onOpenStrategyDecks, strateg
           draft.watch = val === 'Watch Agents (CPU vs CPU)';
           draft.cpu = val !== 'Local player';
           if (draft.watch) draft.paused = false;
+          if (draft.cpu) {
+            const updated = assignCpuStrategyDecks(draft);
+            draft.decks = updated.decks;
+            draft.cpuDeckId = updated.cpuDeckId;
+          }
         })}>
           <option>CPU</option><option>Local player</option><option>Watch Agents (CPU vs CPU)</option>
         </select></label>
-        <label>{state.watch ? 'First player' : state.cpu ? 'Your side' : 'First deck to configure'}<select value={state.human} onChange={e => edit(draft => { draft.human = e.target.value as Side; })}>
+        <label>{state.watch ? 'First player' : state.cpu ? 'Your side' : 'First deck to configure'}<select value={state.human} onChange={e => edit(draft => {
+          draft.human = e.target.value as Side;
+          if (draft.cpu) {
+            const updated = assignCpuStrategyDecks(draft);
+            draft.decks = updated.decks;
+            draft.cpuDeckId = updated.cpuDeckId;
+          }
+        })}>
           <option>US</option><option>PRC</option>
         </select></label>
         <label>Session timing<select value={state.mode} onChange={e => edit(draft => { draft.mode = e.target.value as OfficialState['mode']; })}>

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { officialCards, units, automatedCards, type Side } from './official-data';
 import {
-  officialInitial, prepareOfficial, initiativeRoll, chooseFirst, playIntel,
+  officialInitial, assignCpuStrategyDecks, prepareOfficial, initiativeRoll, chooseFirst, playIntel,
   activate, activationError, actionError, act, playEnabler, endOfficialTurn,
   nextOfficialATO, finishOfficial, tickOfficial, officialCPU, stepWatchAgent, formatStateForAI, parseOfficial,
   officialWorksheet, other, spec, card, missileDefenders, allocateDamage,
@@ -365,7 +365,7 @@ export default function OfficialGame({
     try {
       return parseOfficial(localStorage.getItem(KEY) || '');
     } catch {
-      return officialInitial(human, cpu, mode);
+      return assignCpuStrategyDecks(officialInitial(human, cpu, mode));
     }
   });
   const [selected, S] = useState('');
@@ -962,7 +962,7 @@ export default function OfficialGame({
   const reset = () => {
     if (confirm('Start a new source-backed campaign? Export this campaign to keep a backup.')) {
       U(p => [...p, s]);
-      set(officialInitial(s.human, s.cpu, s.mode));
+      set(assignCpuStrategyDecks(officialInitial(s.human, s.cpu, s.mode, !!s.watch)));
       restartSetup(value => value + 1);
       S('');
       T('');
@@ -3274,7 +3274,7 @@ export default function OfficialGame({
                   if (s.phase !== 'setup' && !confirm('Start a new SOS campaign loaded with this pre-made strategy deck?')) {
                     return;
                   }
-                  const fresh = officialInitial(preset.side, true, s.mode);
+                  const fresh = assignCpuStrategyDecks(officialInitial(preset.side, true, s.mode));
                   fresh.decks[preset.side] = buildLegalDeckFromPreset(preset);
                   fresh.title = `${preset.side} — ${preset.name}`;
                   if (opponentPreset) {

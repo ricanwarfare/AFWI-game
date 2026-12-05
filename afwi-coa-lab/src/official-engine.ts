@@ -1,4 +1,5 @@
 import { officialCards as cards, units, automatedCards, type Side, type UnitSpec } from './official-data';
+import { STRATEGY_DECKS, buildLegalDeckFromPreset } from './strategy-decks';
 
 export type Squadron = { card: number; side: Side; location: 'base' | 'contingency'; damage: number; activated: boolean; recovered?: boolean };
 export type Token = {
@@ -110,6 +111,7 @@ export type OfficialState = {
   human: Side;
   cpu: boolean;
   watch?: boolean;
+  cpuDeckId?: Partial<Record<Side, string>>;
   paused: boolean;
   mode: 'Practice' | 'Competition';
   phase: 'setup' | 'initiative' | 'intel' | 'play' | 'score' | 'finished';
@@ -261,6 +263,26 @@ export function matchingCancelCards(s: OfficialState, playedId: number, playedSi
   if (playedId === 43) candidates.push(89);
   if (playedId === 89) candidates.push(43);
   return candidates.filter(cid => cardAvailableInHand(s, opp, cid));
+}
+
+export function assignCpuStrategyDecks(
+  s: OfficialState,
+  random: () => number = Math.random,
+): OfficialState {
+  const n = structuredClone(s);
+  const cpuSides: Side[] = n.watch ? ['US', 'PRC'] : n.cpu ? [other(n.human)] : [];
+  if (!cpuSides.length) return n;
+  n.cpuDeckId = { ...(n.cpuDeckId || {}) };
+  for (const side of cpuSides) {
+    const sTier = STRATEGY_DECKS.filter(d => d.side === side && d.tier === 'S-Tier');
+    const pool = sTier.length ? sTier : STRATEGY_DECKS.filter(d => d.side === side);
+    const chosen = pool[Math.floor(random() * pool.length) % pool.length];
+    if (chosen) {
+      n.cpuDeckId[side] = chosen.id;
+      n.decks[side] = buildLegalDeckFromPreset(chosen, n.spent, n.destroyedSquadrons);
+    }
+  }
+  return n;
 }
 
 export function officialInitial(
@@ -2244,22 +2266,32 @@ export function nextOfficialATO(s: OfficialState): OfficialState {
       return true;
     });
   }
-  if (n.cpu) {
-    const cpuSide = other(n.human),
-      deck = n.decks[cpuSide];
-    const sqCount = () => deck.filter(id => card(id).kind === 'Squadron').length;
-    for (const c of cards.filter(
-      c => c.faction === cpuSide && c.kind === 'Squadron' && !n.destroyedSquadrons.includes(c.id) && !deck.includes(c.id),
-    )) {
-      if (sqCount() >= 4) break;
-      deck.push(c.id);
-    }
-    const enCount = () => deck.filter(id => card(id).kind === 'Enabler').length;
-    for (const c of cards.filter(
-      c => c.faction === cpuSide && c.kind === 'Enabler' && !n.spent.includes(c.id) && !deck.includes(c.id),
-    )) {
-      if (enCount() >= 6) break;
-      deck.push(c.id);
+  if (n.cpu || n.watch) {
+    const cpuSides: Side[] = n.watch ? ['US', 'PRC'] : [other(n.human)];
+    for (const cpuSide of cpuSides) {
+      const preset =
+        STRATEGY_DECKS.find(d => d.id === n.cpuDeckId?.[cpuSide]) ||
+        STRATEGY_DECKS.find(d => d.side === cpuSide && d.tier === 'S-Tier') ||
+        STRATEGY_DECKS.find(d => d.side === cpuSide);
+      if (preset) {
+        n.decks[cpuSide] = buildLegalDeckFromPreset(preset, n.spent, n.destroyedSquadrons);
+      } else {
+        const deck = n.decks[cpuSide];
+        const sqCount = () => deck.filter(id => card(id).kind === 'Squadron').length;
+        for (const c of cards.filter(
+          c => c.faction === cpuSide && c.kind === 'Squadron' && !n.destroyedSquadrons.includes(c.id) && !deck.includes(c.id),
+        )) {
+          if (sqCount() >= 4) break;
+          deck.push(c.id);
+        }
+        const enCount = () => deck.filter(id => card(id).kind === 'Enabler').length;
+        for (const c of cards.filter(
+          c => c.faction === cpuSide && c.kind === 'Enabler' && !n.spent.includes(c.id) && !deck.includes(c.id),
+        )) {
+          if (enCount() >= 6) break;
+          deck.push(c.id);
+        }
+      }
     }
   }
   log(n, 'ATO 2: no initiative bid or cyber roll; opposite initial side starts. Select available decks.');
@@ -2381,113 +2413,168 @@ function chooseCpuEnabler(n: OfficialState, side: Side): { id: number; opts: Ena
   const hand = n.decks[side].filter(id => card(id).kind === 'Enabler' && cardAvailableInHand(n, side, id));
   if (!hand.length) return null;
 
-  const enemies = n.tokens.filter(
-    t => t.side === enemy && !t.destroyed && (t.place !== 'base' || spec(t).kind === 'ground'),
-  );
+  const enemies = n.tokens
+    .filter(t => t.side === enemy && !t.destroyed && (t.place !== 'base' || spec(t).kind === 'ground'))
+    .sort((a, b) => spec(b).vp - spec(a).vp);
   const unacquired = enemies.filter(t => !t.acquired);
   const enemyShips = enemies.filter(t => spec(t).kind === 'ship' && t.place === 'board');
   const enemyUas = enemies.filter(t => spec(t).name.includes('UAS'));
   const ownActive = n.tokens.filter(t => available(n, t));
   const midBand = side === 'US' ? 2 : 4;
 
+  const scored: { id: number; opts: EnablerOptions; score: number }[] = [];
+
   for (const id of hand) {
-    if (PURE_RESPONSE_CARDS.has(id)) continue;
+    if (PURE_RESPONSE_CARDS.has(id) || id === 13) continue;
+
+    // Cyber-4 finishers & climbers
+    if ([22, 15, 80, 97].includes(id)) {
+      if (n.cyber[side] < 4) {
+        scored.push({ id, opts: {}, score: n.cyber[side] === 3 ? 120 : 88 });
+      }
+      continue;
+    }
+
+    // High-impact ATO-long EW / Combat buffs (play early!)
+    if ([90, 27, 28].includes(id)) {
+      scored.push({ id, opts: {}, score: 112 });
+      continue;
+    }
+    if ([19, 26, 35, 71].includes(id)) {
+      scored.push({ id, opts: {}, score: 94 });
+      continue;
+    }
+
+    // Ship auto-kills (3 VP per cruiser/destroyer!)
     if ([43, 44, 77, 89].includes(id)) {
-      if (enemyShips.length) return { id, opts: { choice: 'attack', targets: [enemyShips[0].id] } };
+      if (enemyShips.length) {
+        scored.push({ id, opts: { choice: 'attack', targets: [enemyShips[0].id] }, score: 105 });
+      }
       continue;
     }
-    if ([25, 84].includes(id)) {
-      if (n.cyber[side] > 0 && enemyUas.length) return { id, opts: {} };
+
+    // Unit spawners (Shandong J-15, DDG 81, Tomahawk+DDG 115, Dalian, Nanning, ADA, Infantry)
+    if (id in ENABLER_SPAWN_UNIT) {
+      const info = ENABLER_SPAWN_UNIT[id];
+      const u = units.find(item => item.id === info.unitId)!;
+      if (availableUnitCount(n, u) > 0) {
+        const spawnScore = id === 42 ? 102 : [85, 37, 86, 87].includes(id) ? 98 : 84;
+        scored.push({ id, opts: { band: midBand }, score: spawnScore });
+      }
       continue;
     }
+
+    // Cyber board wipes (#34, #24, #81) — wait for 2+ targets or a 3-VP unit unless late
     if (id === 34) {
-      if (n.cyber[side] > 0 && enemies.length) return { id, opts: {} };
+      if (n.cyber[side] > 0 && enemies.length) {
+        const cap = Math.min(enemies.length, n.cyber[side] * 2);
+        const topVp = enemies.slice(0, cap).reduce((a, t) => a + spec(t).vp, 0);
+        if (cap >= 2 || topVp >= 3 || n.turn >= 4) {
+          scored.push({ id, opts: {}, score: 85 + topVp * 6 });
+        }
+      }
       continue;
     }
     if ([24, 81].includes(id)) {
       if (n.cyber[side] <= 0) continue;
-      if (enemies.length) return { id, opts: { choice: 'remove' } };
-      const oppHand = n.decks[enemy].filter(cid => card(cid).kind === 'Enabler' && cardAvailableInHand(n, enemy, cid));
-      if (oppHand.length) return { id, opts: { choice: 'discard' } };
-      continue;
-    }
-    if (id in ENABLER_SPAWN_UNIT) {
-      const info = ENABLER_SPAWN_UNIT[id];
-      const u = units.find(item => item.id === info.unitId)!;
-      if (availableUnitCount(n, u) > 0) return { id, opts: { band: midBand } };
-      continue;
-    }
-    if ([41, 75, 76, 78, 95, 96].includes(id)) {
-      if (hasAvailableSiteBoxes(n, { side: enemy, location: 'base', airbaseOnly: [41, 95, 96].includes(id) })) {
-        return { id, opts: {} };
+      if (enemies.length) {
+        const cap = Math.min(enemies.length, n.cyber[side]);
+        const topVp = enemies.slice(0, cap).reduce((a, t) => a + spec(t).vp, 0);
+        if (cap >= 2 || topVp >= 3 || n.turn >= 4) {
+          scored.push({ id, opts: { choice: 'remove' }, score: 82 + topVp * 6 });
+        }
+      } else {
+        const oppHand = n.decks[enemy].filter(cid => card(cid).kind === 'Enabler' && cardAvailableInHand(n, enemy, cid));
+        if (oppHand.length >= 2) scored.push({ id, opts: { choice: 'discard' }, score: 62 });
       }
+      continue;
+    }
+    if ([25, 84].includes(id)) {
+      if (n.cyber[side] > 0 && enemyUas.length) {
+        scored.push({ id, opts: {}, score: 78 + Math.min(enemyUas.length, n.cyber[side]) * 5 });
+      }
+      continue;
+    }
+
+    // Unblockable & standard base/squadron strikes
+    if ([78, 95, 96, 75, 76, 41].includes(id)) {
+      const airbaseOnly = [41, 95, 96].includes(id);
+      if (hasAvailableSiteBoxes(n, { side: enemy, location: 'base', airbaseOnly })) {
+        const hasInactiveSq = !airbaseOnly && n.squadrons.some(q => q.side === enemy && !q.activated && q.damage < 2);
+        const unblockable = [78, 95, 96].includes(id);
+        scored.push({ id, opts: {}, score: (unblockable ? 96 : 86) + (hasInactiveSq ? 12 : 0) });
+      }
+      continue;
+    }
+
+    if (id === 74) {
+      const fSq = n.squadrons.find(
+        q => q.side === 'PRC' && q.damage < 2 && ['J-20B', 'J-16', 'J-10', 'JH-7', 'J-15'].includes(units.find(u => u.id === card(q.card).unit)!.name),
+      );
+      if (fSq) scored.push({ id, opts: { squadron: fSq.card }, score: 86 });
+      continue;
+    }
+    if (id === 40) {
+      scored.push({ id, opts: { location: 'base' }, score: 80 });
+      continue;
+    }
+    if (id === 20) {
+      const cands = n.squadrons.filter(q => q.side === 'US' && !q.activated && q.damage < 2 && q.location === 'contingency');
+      if (cands.length) scored.push({ id, opts: { squadron: cands[0].card }, score: 76 });
       continue;
     }
     if ([16, 66].includes(id)) {
       const cands = cards.filter(
         c => c.faction === side && c.kind === 'Squadron' && !n.destroyedSquadrons.includes(c.id) && !n.squadrons.some(q => q.card === c.id),
       );
-      if (cands.length) return { id, opts: { squadron: cands[0].id } };
+      if (cands.length) scored.push({ id, opts: { squadron: cands[0].id }, score: 74 });
       continue;
     }
-    if (id === 20) {
-      const cands = n.squadrons.filter(q => q.side === 'US' && !q.activated && q.damage < 2 && q.location === 'contingency');
-      if (cands.length) return { id, opts: { squadron: cands[0].card } };
-      continue;
-    }
-    if (id === 74) {
-      const fSq = n.squadrons.find(
-        q => q.side === 'PRC' && q.damage < 2 && ['J-20B', 'J-16', 'J-10', 'JH-7', 'J-15'].includes(units.find(u => u.id === card(q.card).unit)!.name),
-      );
-      if (fSq) return { id, opts: { squadron: fSq.card } };
-      continue;
-    }
-    if (id === 40) return { id, opts: { location: 'base' } };
     if (id === 91) {
-      const sp = n.spent.filter(cid => PLASSF_CARDS.has(cid) && cid !== 91);
-      if (sp.length) return { id, opts: { cardId: sp[0] } };
+      const sp = n.spent.filter(cid => PLASSF_CARDS.has(cid) && cid !== 91).sort((a, b) => (a === 81 ? -1 : b === 81 ? 1 : 0));
+      if (sp.length) scored.push({ id, opts: { cardId: sp[0] }, score: 92 });
       continue;
     }
     if (id === 18) {
       const deadSq = n.squadrons.find(q => q.side === 'US' && q.damage >= 2);
       const usedEn = n.used.find(cid => cid !== 18 && card(cid).faction === 'US');
-      if (deadSq || usedEn) return { id, opts: { cardId: deadSq?.card ?? usedEn } };
+      if (deadSq || usedEn) scored.push({ id, opts: { cardId: deadSq?.card ?? usedEn }, score: 90 });
       continue;
     }
     if ([21, 83].includes(id)) {
-      if (n.cyber[side] > 0 && unacquired.length) return { id, opts: {} };
+      if (n.cyber[side] > 0 && unacquired.length >= 2) {
+        scored.push({ id, opts: {}, score: 78 });
+      }
       continue;
     }
     if ([14, 31, 70, 73, 94, 98].includes(id)) {
-      if (unacquired.length) return { id, opts: {} };
+      if (unacquired.length >= 2 || unacquired.some(t => spec(t).vp >= 3)) {
+        scored.push({ id, opts: {}, score: 80 });
+      }
       continue;
     }
     if (id === 72) {
-      if (unacquired.length) return { id, opts: { choice: 'acquire' } };
-      if (ownActive.some(t => spec(t).air && t.airAmmo > 0) && enemies.some(t => spec(t).kind === 'air')) {
-        return { id, opts: { choice: 'advantage' } };
+      if (unacquired.length >= 2) scored.push({ id, opts: { choice: 'acquire' }, score: 76 });
+      else if (ownActive.some(t => spec(t).air && t.airAmmo > 0) && enemies.some(t => spec(t).kind === 'air')) {
+        scored.push({ id, opts: { choice: 'advantage' }, score: 72 });
       }
       continue;
     }
     if ([23, 33, 82].includes(id)) {
-      if (n.cyber[enemy] > 0) return { id, opts: { choice: 'degrade' } };
+      if (n.cyber[enemy] >= 2) scored.push({ id, opts: { choice: 'degrade' }, score: 70 });
       continue;
     }
     if (id === 69) {
       if (ownActive.some(t => spec(t).air && t.airAmmo > 0) && enemies.some(t => spec(t).kind === 'air')) {
-        return { id, opts: {} };
+        scored.push({ id, opts: {}, score: 75 });
       }
       continue;
     }
-    if (id === 13) {
-      if (ownActive.some(t => spec(t).surface && t.surfaceAmmo > 0)) return { id, opts: {} };
-      continue;
-    }
-    if ([15, 19, 22, 26, 27, 28, 35, 71, 80, 90, 97].includes(id)) {
-      return { id, opts: {} };
-    }
   }
-  return null;
+
+  if (!scored.length) return null;
+  scored.sort((a, b) => b.score - a.score);
+  return { id: scored[0].id, opts: scored[0].opts };
 }
 
 export function officialCPU(s: OfficialState, random?: () => number): OfficialState {
@@ -2508,34 +2595,79 @@ export function officialCPU(s: OfficialState, random?: () => number): OfficialSt
   }
   if (n.phase === 'finished' || hasBlockingWindow(n)) return n;
 
-  const q = n.squadrons.find(q => q.side === side && !activationError(n, q.card, side === 'US' ? 1 : 5));
-  if (q) {
-    n = activate(n, q.card, side === 'US' ? 1 : 5, false, false, random);
-    return endOfficialTurn(n);
+  const homeBand = side === 'US' ? 1 : 5;
+  const standoffBand = side === 'US' ? 0 : 6;
+  const isStandoffBomber = (cardId: number) => {
+    const u = units.find(item => item.id === card(cardId).unit);
+    return !!u && u.kind === 'air' && !u.air && !!u.surface && u.surface.range >= 5;
+  };
+  const scoreSqActivation = (sqCard: number) => {
+    const u = units.find(item => item.id === card(sqCard).unit);
+    if (!u) return 0;
+    if (u.kind === 'ground') return 95; // ADA first for Missile Defense umbrella
+    if (isStandoffBomber(sqCard)) return 90; // B-52 / H-6K Standoff
+    if (u.av >= 4 && u.surface) return 85; // F-35A
+    if (u.av >= 4 || u.surface) return 80; // Stealth or dual-role fighters (preserves deck order)
+    return 65;
+  };
+
+  // Check if we already have an immediate high-value shot on the board before activating another squadron
+  const hasImmediateShot = own().some(t => {
+    const armed = (spec(t).air && t.airAmmo > 0) || (spec(t).surface && t.surfaceAmmo > 0);
+    if (!armed) return false;
+    return enemies().some(e => e.acquired && !actionError(n, { kind: 'shoot', token: t.id, target: e.id, weapon: spec(e).kind === 'air' ? 'air' : 'surface' }));
+  });
+
+  if (!hasImmediateShot) {
+    const readySquads = n.squadrons
+      .filter(q => q.side === side && !q.activated && q.damage < 2)
+      .sort((a, b) => scoreSqActivation(b.card) - scoreSqActivation(a.card));
+    for (const q of readySquads) {
+      const useStandoff = isStandoffBomber(q.card) && !activationError(n, q.card, standoffBand, true);
+      const deployBand = useStandoff ? standoffBand : homeBand;
+      if (!activationError(n, q.card, deployBand, useStandoff)) {
+        n = activate(n, q.card, deployBand, useStandoff, false, random);
+        return endOfficialTurn(n);
+      }
+    }
   }
+
+  // Relaunch Winchester fighters at base if our active armed units are depleted
   if (!own().some(t => (spec(t).air && t.airAmmo > 0) || (spec(t).surface && t.surfaceAmmo > 0))) {
-    const rq = n.squadrons.find(q => q.side === side && !activationError(n, q.card, side === 'US' ? 1 : 5, false, true));
+    const rq = n.squadrons.find(q => q.side === side && !activationError(n, q.card, homeBand, false, true));
     if (rq) {
-      n = activate(n, rq.card, side === 'US' ? 1 : 5, false, true, random);
+      n = activate(n, rq.card, homeBand, false, true, random);
       return endOfficialTurn(n);
     }
   }
 
   // Move, acquire, and shoot may use different tokens, once each, in any order.
   if (!n.use.move) {
-    let best: { token: Token; targetBand: number; d: number } | undefined;
-    for (const t of own())
+    const armedMovers = own().filter(t => {
+      const u = spec(t);
+      return u.move > 0 && ((u.air && t.airAmmo > 0) || (u.surface && t.surfaceAmmo > 0));
+    });
+    let best: { token: Token; targetBand: number; score: number } | undefined;
+    for (const t of armedMovers) {
+      const u = spec(t);
       for (const target of enemies()) {
         const d = distance(t, target);
-        if (spec(t).move > 0 && d > 0 && (!best || d < best.d)) best = { token: t, targetBand: target.band, d };
+        if (d <= 0) continue;
+        const tgtSpec = spec(target);
+        const canEngage = (tgtSpec.kind === 'air' && u.air && t.airAmmo > 0) || (tgtSpec.kind !== 'air' && u.surface && t.surfaceAmmo > 0);
+        if (!canEngage) continue;
+        const sc = tgtSpec.vp * 12 + (target.acquired ? 10 : 0) - d * 3;
+        if (!best || sc > best.score) best = { token: t, targetBand: target.band, score: sc };
       }
+    }
     if (!best && !enemies().length) {
       const siteBand = enemy === 'US' ? 0 : 6;
-      for (const t of own()) {
+      for (const t of armedMovers) {
         const u = spec(t);
-        if (u.move > 0 && u.surface && t.surfaceAmmo > 0 && Math.abs(t.band - siteBand) > u.surface.range) {
+        if (u.surface && t.surfaceAmmo > 0 && Math.abs(t.band - siteBand) > u.surface.range) {
           const d = Math.abs(t.band - siteBand);
-          if (!best || d < best.d) best = { token: t, targetBand: enemy === 'US' ? 1 : 5, d };
+          const sc = 40 - d;
+          if (!best || sc > best.score) best = { token: t, targetBand: enemy === 'US' ? 1 : 5, score: sc };
         }
       }
     }
@@ -2550,15 +2682,21 @@ export function officialCPU(s: OfficialState, random?: () => number): OfficialSt
   }
 
   if (!n.use.acquire) {
-    for (const t of own()) {
+    const acqTokens = [...own()].sort((a, b) => spec(b).bonus - spec(a).bonus || spec(b).acquireRolls - spec(a).acquireRolls);
+    const acqTargets = enemies()
+      .filter(t => !t.acquired)
+      .sort((a, b) => spec(b).vp - spec(a).vp || spec(a).av - spec(b).av);
+    for (const t of acqTokens) {
       let acquired = false;
-      for (const target of enemies().filter(t => !t.acquired)) {
+      for (const target of acqTargets) {
         const a: OAction = { kind: 'acquire', token: t.id, target: target.id };
         if (!actionError(n, a)) {
           n = act(n, a, random);
           acquired = true;
           while (n.use.acquireRemaining > 0) {
-            const extra = enemies().find(x => !x.acquired && !actionError(n, { ...a, target: x.id }));
+            const extra = enemies()
+              .filter(x => !x.acquired && !actionError(n, { ...a, target: x.id }))
+              .sort((x, y) => spec(y).vp - spec(x).vp)[0];
             if (!extra) break;
             n = act(n, { ...a, target: extra.id }, random);
           }
@@ -2580,31 +2718,38 @@ export function officialCPU(s: OfficialState, random?: () => number): OfficialSt
   if (hasBlockingWindow(n)) return n;
 
   if (!n.use.shoot) {
-    outer: for (const t of own())
-      for (const target of enemies().filter(t => t.acquired)) {
+    // Rank ALL legal unit and site shots by expected VP / strategic value
+    const shootCandidates: { action: OAction; score: number }[] = [];
+    for (const t of own()) {
+      const u = spec(t);
+      for (const target of enemies().filter(x => x.acquired)) {
         const weapon = spec(target).kind === 'air' ? 'air' : 'surface';
         const a: OAction = { kind: 'shoot', token: t.id, target: target.id, weapon };
         if (!actionError(n, a)) {
-          n = act(n, a, random);
-          break outer;
+          const hitNum = u[weapon]?.hit ?? 4;
+          const sc = spec(target).vp * 15 + (5 - hitNum) * 3 + (spec(target).kind === 'air' ? 2 : 0);
+          shootCandidates.push({ action: a, score: sc });
         }
       }
-  }
-  if (hasBlockingWindow(n)) return n;
-
-  if (!n.use.shoot) {
-    const siteTargets = [
-      ...(n.baseDamage[enemy] < 3 ? [`base:${enemy}`] : []),
-      ...n.squadrons.filter(q => q.side === enemy && q.damage < 2).map(q => `squad:${q.card}`),
-    ];
-    siteOuter: for (const t of own())
-      for (const siteTarget of siteTargets) {
-        const a: OAction = { kind: 'shoot', token: t.id, target: siteTarget, weapon: 'surface' };
+      for (const q of n.squadrons.filter(q => q.side === enemy && q.damage < 2)) {
+        const a: OAction = { kind: 'shoot', token: t.id, target: `squad:${q.card}`, weapon: 'surface' };
         if (!actionError(n, a)) {
-          n = act(n, a, random);
-          break siteOuter;
+          // Killing an unactivated squadron is worth 6 VP; finishing a 1-dmg squadron is worth 2+ VP immediately
+          const sc = !q.activated ? 62 : q.damage === 1 ? 52 : 24;
+          shootCandidates.push({ action: a, score: sc });
         }
       }
+      if (n.baseDamage[enemy] < 3) {
+        const a: OAction = { kind: 'shoot', token: t.id, target: `base:${enemy}`, weapon: 'surface' };
+        if (!actionError(n, a)) {
+          shootCandidates.push({ action: a, score: 18 });
+        }
+      }
+    }
+    shootCandidates.sort((a, b) => b.score - a.score);
+    if (shootCandidates.length) {
+      n = act(n, shootCandidates[0].action, random);
+    }
   }
   if (hasBlockingWindow(n)) return n;
 

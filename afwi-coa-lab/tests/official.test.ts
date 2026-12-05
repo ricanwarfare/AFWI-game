@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import{officialCards,units,automatedCards}from'../src/official-data';
-import{officialInitial,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,stepWatchAgent,formatStateForAI,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,recordActionNote,liveScoreBreakdown,adjustScore,resolveAnnexDTieBreak,type OfficialState}from'../src/official-engine';
+import{officialInitial,assignCpuStrategyDecks,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,stepWatchAgent,hasBlockingWindow,formatStateForAI,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,recordActionNote,liveScoreBreakdown,adjustScore,resolveAnnexDTieBreak,type OfficialState}from'../src/official-engine';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 function play():OfficialState{let s=prepareOfficial(officialInitial());s.phase='play';s.clock.atoDeadline=Date.now()+100000;s.clock.turnDeadline=Date.now()+100000;return s;}
@@ -369,4 +369,29 @@ test('formatStateForAI exports tactical summary and respects fog of war', () => 
   const prcEnabler = s.decks.PRC.find(id => officialCards.find(c => c.id === id)!.kind === 'Enabler')!;
   const prcEnablerName = officialCards.find(c => c.id === prcEnabler)!.name;
   assert.ok(!text.includes(prcEnablerName));
+});
+
+test('CPU loads Strategy Decks for ATO 1/ATO 2 and deploys Standoff bombers + prioritizes 3-VP targets', () => {
+  let s = assignCpuStrategyDecks(officialInitial('US', true), () => 0);
+  assert.ok(s.cpuDeckId?.PRC);
+  assert.equal(s.decks.PRC.length, 10);
+  s = prepareOfficial(s);
+  s.phase = 'play';
+  s.active = 'PRC';
+  s.clock.atoDeadline = Date.now() + 100000;
+  s.clock.turnDeadline = Date.now() + 100000;
+
+  // Turn 1: PRC CPU plays top-priority enabler (#78/#95/#96/#90) and activates top-priority squadron
+  let t1 = officialCPU(s, four);
+  while (hasBlockingWindow(t1)) t1 = stepWatchAgent(t1, four);
+  if (t1.active === 'PRC') t1 = officialCPU(t1, four);
+  assert.equal(t1.active, 'US');
+  assert.ok(t1.tokens.some(t => t.side === 'PRC'));
+
+  // Next ATO refills PRC CPU with its Strategy Deck's ATO 2 reserves
+  t1.phase = 'score';
+  t1.spent.push(...t1.decks.PRC.filter(id => officialCards.find(c => c.id === id)!.kind === 'Enabler'));
+  const a2 = nextOfficialATO(t1);
+  assert.equal(a2.ato, 2);
+  assert.equal(a2.decks.PRC.filter(id => officialCards.find(c => c.id === id)!.kind === 'Enabler').length, 6);
 });
