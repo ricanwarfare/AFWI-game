@@ -2234,7 +2234,7 @@ export default function OfficialGame({
                                             }
                                           }
                                         }}
-                                        className={`piece ${t.side} ${selected === t.id ? 'selected' : ''} ${target === t.id ? 'targeted' : ''} ${dragOverTarget === t.id ? 'drop-hover' : ''} ${fullWinchester ? 'winchester-full' : partialWinchester ? 'winchester-partial' : ''}`}
+                                        className={`piece ${t.side} ${selected === t.id ? 'selected' : ''} ${target === t.id ? 'targeted' : ''} ${dragOverTarget === t.id ? 'drop-hover' : ''} ${t.acquired ? 'is-acquired' : ''} ${fullWinchester ? 'winchester-full' : partialWinchester ? 'winchester-partial' : ''}`}
                                         data-target-state={
                                           shootable ? 'shootable' : acquirable ? 'acquirable' : undefined
                                         }
@@ -2256,6 +2256,18 @@ export default function OfficialGame({
                                               ? `Move ${spec(t).move} · Ammo ${t.airAmmo > 10 ? '∞' : t.airAmmo}/${t.surfaceAmmo > 10 ? '∞' : t.surfaceAmmo}`
                                               : `AV ${spec(t).av}`}
                                           </small>
+                                          {t.acquired && (
+                                            <span
+                                              className={`acquired-badge ${isFriendly ? 'friendly-acquired' : 'enemy-acquired'}`}
+                                              title={
+                                                isFriendly
+                                                  ? 'Enemy has acquired this unit — vulnerable to direct attack'
+                                                  : 'Acquired — visible and targetable'
+                                              }
+                                            >
+                                              ◎ {isFriendly ? 'ACQUIRED BY ENEMY' : 'ACQUIRED'}
+                                            </span>
+                                          )}
                                           {fullWinchester && (
                                             <span className="winchester-badge full">WINCHESTER</span>
                                           )}
@@ -2429,6 +2441,29 @@ export default function OfficialGame({
                                           WINCHESTER · {returnedAtBase} AT BASE
                                         </span>
                                       )}
+                                      {q.damage < 2 && (() => {
+                                        const sqToks = s.tokens.filter(t => t.squadron === q.card && !t.destroyed);
+                                        const acqCount = sqToks.filter(t => t.acquired).length;
+                                        const boardWinch = sqToks.filter(t => {
+                                          if (t.place === 'base') return false;
+                                          const sp = spec(t);
+                                          return !!(sp.air || sp.surface) && (!sp.air || t.airAmmo === 0) && (!sp.surface || t.surfaceAmmo === 0);
+                                        }).length;
+                                        return (
+                                          <>
+                                            {acqCount > 0 && (
+                                              <span className="acquired-badge friendly-acquired">
+                                                ◎ {acqCount} ACQUIRED
+                                              </span>
+                                            )}
+                                            {boardWinch > 0 && (
+                                              <span className="winchester-badge partial">
+                                                WINCHESTER · {boardWinch} ON BOARD
+                                              </span>
+                                            )}
+                                          </>
+                                        );
+                                      })()}
                                     </div>
                                   </div>
 
@@ -2946,6 +2981,30 @@ export default function OfficialGame({
                               <p>
                                 Damage {q.damage}/2 · {q.activated ? 'Activated' : 'Inactive'}
                               </p>
+                              {q.activated && q.damage < 2 && (() => {
+                                const sqToks = s.tokens.filter(t => t.squadron === q.card && !t.destroyed);
+                                const acqCount = sqToks.filter(t => t.acquired).length;
+                                const visWinch = sqToks.filter(t => {
+                                  if (!t.acquired && t.side !== viewer) return false;
+                                  const sp = spec(t);
+                                  return !!(sp.air || sp.surface) && (!sp.air || t.airAmmo === 0) && (!sp.surface || t.surfaceAmmo === 0);
+                                }).length;
+                                if (!acqCount && !visWinch) return null;
+                                return (
+                                  <div className="row" style={{ gap: '.35rem', marginBottom: '.4rem' }}>
+                                    {acqCount > 0 && (
+                                      <span className="acquired-badge enemy-acquired">
+                                        ◎ {acqCount} ACQUIRED
+                                      </span>
+                                    )}
+                                    {visWinch > 0 && (
+                                      <span className="winchester-badge full">
+                                        WINCHESTER · {visWinch}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                               {s.phase === 'play' && q.damage < 2 && (
                                 <div className="row">
                                   {canStrikeSquad && squadShooter && (

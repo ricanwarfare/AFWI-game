@@ -575,3 +575,28 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   font-size: .82rem;
 }
+
+/* Acquired Indicators on Board Tokens and Squadron Cards */
+.acquired-badge {
+  display: inline-block;
+  margin-top: .25rem;
+  padding: .1rem .42rem;
+  font-size: .64rem;
+  font-weight: 800;
+  letter-spacing: .04rem;
+  border-radius: 4px;
+  text-transform: uppercase;
+}
+.acquired-badge.enemy-acquired {
+  background: #143b38;
+  border: 1px solid #6ee0d1;
+  color: #b7fff3;
+}
+.acquired-badge.friendly-acquired {
+  background: #3d2810;
+  border: 1px solid #f0b849;
+  color: #ffe199;
+}
+.piece.is-acquired {
+  box-shadow: 0 0 0 1px rgba(240, 184, 73, 0.35);
+}
