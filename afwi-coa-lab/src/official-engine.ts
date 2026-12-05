@@ -109,6 +109,7 @@ export type OfficialState = {
   version: 2;
   human: Side;
   cpu: boolean;
+  watch?: boolean;
   paused: boolean;
   mode: 'Practice' | 'Competition';
   phase: 'setup' | 'initiative' | 'intel' | 'play' | 'score' | 'finished';
@@ -266,11 +267,13 @@ export function officialInitial(
   human: Side = 'US',
   cpu = true,
   mode: 'Practice' | 'Competition' = 'Practice',
+  watch = false,
 ): OfficialState {
   return {
     version: 2,
     human,
     cpu,
+    watch,
     paused: false,
     mode,
     phase: 'setup',
@@ -2685,6 +2688,7 @@ export function parseOfficial(raw: string): OfficialState {
   if (s?.version === 2) {
     if (s.decksByATO === undefined) s.decksByATO = {};
     if (s.scoreAdjustments === undefined) s.scoreAdjustments = { US: 0, PRC: 0 };
+    if (s.watch === undefined) s.watch = false;
     if (s.pendingAcquire === undefined) s.pendingAcquire = null;
     if (s.rolls === undefined) s.rolls = [];
     if (s.discarded === undefined) s.discarded = [];
@@ -2857,4 +2861,174 @@ export function resolveEnablerAcquisition(s: OfficialState, id: string): Officia
   );
   if (!p.remaining || !more) n.pendingAcquire = null;
   return n;
+}
+
+export function stepWatchAgent(s: OfficialState, random?: () => number): OfficialState {
+  if (s.phase !== 'play') return s;
+  let n = structuredClone(s);
+  if (n.pendingCardCancel) {
+    return resolvePendingCardCancel(n, n.pendingCardCancel.cancelCards[0] ?? null, random);
+  }
+  if (n.pendingAttack) {
+    const pa = n.pendingAttack;
+    if (pa.declaredDefense === undefined) {
+      const tgtTok =
+        !pa.target.startsWith('base:') && !pa.target.startsWith('squad:')
+          ? n.tokens.find(x => x.id === pa.target)
+          : undefined;
+      const tgtBand =
+        pa.target.startsWith('base:') || pa.target.startsWith('squad:')
+          ? pa.defenderSide === 'US'
+            ? 0
+            : 6
+          : tgtTok?.band ?? 0;
+      const defs = missileDefenders(n, { band: pa.fromBand }, { side: pa.defenderSide, band: tgtBand });
+      const best = pickBestDefender(defs);
+      return resolvePendingAttack(n, { defendWith: best ? best.id : null }, random);
+    }
+    const cancelId = pa.attackerSide === 'US' ? 29 : 79;
+    if (cardAvailableInHand(n, pa.attackerSide, cancelId)) {
+      return resolvePendingAttack(n, { cancelMdCard: cancelId }, random);
+    }
+    if (pa.attackerSide === 'US' && pa.weapon === 'surface' && cardAvailableInHand(n, 'US', 13)) {
+      return resolvePendingAttack(n, { forwardObservers: true }, random);
+    }
+    return resolvePendingAttack(n, {}, random);
+  }
+  if (n.pendingReaction) {
+    return resolvePendingReaction(n, n.pendingReaction.options[0] ?? null);
+  }
+  if (n.pendingRemove) {
+    const pr = n.pendingRemove;
+    const opp = other(pr.side);
+    const eligible = n.tokens
+      .filter(
+        t =>
+          t.side === opp &&
+          !t.destroyed &&
+          (t.place !== 'base' || spec(t).kind === 'ground') &&
+          (!pr.uasOnly || spec(t).name.includes('UAS')) &&
+          (!pr.shipOnly || (spec(t).kind === 'ship' && t.place === 'board')),
+      )
+      .sort((a, b) => spec(b).vp - spec(a).vp);
+    if (!eligible.length) {
+      n.pendingRemove = null;
+      return n;
+    }
+    return resolvePendingRemove(n, eligible[0].id);
+  }
+  if (n.pendingDiscard) {
+    const pd = n.pendingDiscard;
+    const hand = n.decks[pd.victimSide].filter(
+      cid => card(cid).kind === 'Enabler' && cardAvailableInHand(n, pd.victimSide, cid),
+    );
+    if (!hand.length) {
+      n.pendingDiscard = null;
+      return n;
+    }
+    return resolvePendingDiscard(n, hand[hand.length - 1]);
+  }
+  if (n.pendingAcquire) {
+    const opp = other(n.pendingAcquire.side);
+    const unacq = n.tokens
+      .filter(t => t.side === opp && !t.destroyed && !t.acquired && (t.place !== 'base' || spec(t).kind === 'ground'))
+      .sort((a, b) => spec(b).vp - spec(a).vp || spec(b).av - spec(a).av);
+    if (!unacq.length) {
+      n.pendingAcquire = null;
+      return n;
+    }
+    return resolveEnablerAcquisition(n, unacq[0].id);
+  }
+  if (n.pending) {
+    const p = n.pending;
+    if (p.side === 'US') {
+      const cancelCard = [38, 39, 29].find(cid => cardAvailableInHand(n, 'US', cid));
+      if (cancelCard && p.amount >= 2) {
+        return playEnabler(n, cancelCard, {}, random);
+      }
+    }
+    const infAtLoc = n.infantry.find(inf => p.side === 'US' && inf.location === p.location && inf.damage < 2);
+    const sofShielded = !!(p.sof && infAtLoc);
+    if (!p.airbaseOnly && !sofShielded) {
+      const sqs = n.squadrons
+        .filter(
+          q =>
+            q.side === p.side &&
+            q.location === p.location &&
+            q.damage < 2 &&
+            (p.location !== 'contingency' || p.card === undefined || q.card === p.card),
+        )
+        .sort((a, b) => b.damage - a.damage || (a.activated ? 0 : 1) - (b.activated ? 0 : 1));
+      if (sqs.length) return allocateDamage(n, `squad:${sqs[0].card}`);
+    }
+    if (p.location === 'base' && n.baseDamage[p.side] < 3) return allocateDamage(n, 'base');
+    if (infAtLoc) return allocateDamage(n, 'infantry');
+    n.pending = null;
+    return n;
+  }
+
+  // Temporarily set human to other(active) so officialCPU plays for active side!
+  const prevHuman = n.human;
+  const prevCpu = n.cpu;
+  const prevPaused = n.paused;
+  n.human = other(n.active);
+  n.cpu = true;
+  n.paused = false;
+  n = officialCPU(n, random);
+  n.human = prevHuman;
+  n.cpu = prevCpu;
+  n.paused = prevPaused;
+  return n;
+}
+
+export function formatStateForAI(s: OfficialState): string {
+  const viewer: Side = s.cpu && !s.watch ? s.human : s.active;
+  const usLive = liveScoreBreakdown(s, 'US');
+  const prcLive = liveScoreBreakdown(s, 'PRC');
+  const lines: string[] = [
+    `AFWI COA LAB — STATE FOR AI COACHING`,
+    `Mode: ${s.mode} | ATO: ${s.ato}/2 | Turn: ${s.turn} | Phase: ${s.phase} | Active: ${s.active} | Viewing as: ${viewer}`,
+    `Live VP: US ${usLive.projectedTotal} (this ATO +${usLive.currentAtoVp}) vs PRC ${prcLive.projectedTotal} (this ATO +${prcLive.currentAtoVp})`,
+    `Cyber Track: US ${s.cyber.US}/4 | PRC ${s.cyber.PRC}/4 | Base Damage: US ${s.baseDamage.US}/3 | PRC ${s.baseDamage.PRC}/3`,
+    `Active Effects: ${s.effects.map(id => `#${id} ${card(id).name}`).join(', ') || 'None'}`,
+    '',
+    `TOKENS ON BOARD:`,
+    ...s.tokens
+      .filter(t => !t.destroyed && !(t.place === 'base' && spec(t).kind === 'ship'))
+      .map(t => {
+        const vis = t.side === viewer || t.acquired;
+        const u = spec(t);
+        return `- [${t.id}] ${t.side} ${vis ? u.name : 'Unacquired token'} | band ${t.band} (${t.place}) | ${
+          vis ? `AV ${u.av} | ammo ${t.airAmmo}/${t.surfaceAmmo}` : `AV ${u.av}`
+        }`;
+      }),
+    '',
+    `${viewer} HAND (Enablers available):`,
+    ...s.decks[viewer]
+      .filter(id => card(id).kind === 'Enabler' && cardAvailableInHand(s, viewer, id))
+      .map(id => `- #${id} ${card(id).name} (${card(id).use}): ${card(id).description}`),
+    '',
+    `INTEL REVEALED TO ${viewer}:`,
+    ...(s.intelSeen[viewer].length
+      ? s.intelSeen[viewer].map(id => `- #${id} ${card(id).name}: ${card(id).description}`)
+      : ['- None']),
+  ];
+
+  if (s.pendingAttack) {
+    lines.push(
+      '',
+      `OPEN WINDOW: Attack Declared (${s.pendingAttack.attackerSide} -> ${s.pendingAttack.target}). ${
+        s.pendingAttack.declaredDefense === undefined
+          ? `${s.pendingAttack.defenderSide} must Defend or Decline.`
+          : `${s.pendingAttack.attackerSide} may cancel Missile Defense or Roll Hit.`
+      }`,
+    );
+  } else if (s.phase === 'play' && !hasBlockingWindow(s)) {
+    lines.push(
+      '',
+      `TURN USAGE: category=${s.use.category || 'none'} (move=${s.use.move}, acquire=${s.use.acquire}, shoot=${s.use.shoot}, enabler=${s.use.enabler})`,
+    );
+  }
+  lines.push('', 'Ask: What is my best move / enabler / target priority this turn?');
+  return lines.join('\n');
 }

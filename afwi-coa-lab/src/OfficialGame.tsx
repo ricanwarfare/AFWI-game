@@ -3,7 +3,7 @@ import { officialCards, units, automatedCards, type Side } from './official-data
 import {
   officialInitial, prepareOfficial, initiativeRoll, chooseFirst, playIntel,
   activate, activationError, actionError, act, playEnabler, endOfficialTurn,
-  nextOfficialATO, finishOfficial, tickOfficial, officialCPU, parseOfficial,
+  nextOfficialATO, finishOfficial, tickOfficial, officialCPU, stepWatchAgent, formatStateForAI, parseOfficial,
   officialWorksheet, other, spec, card, missileDefenders, allocateDamage,
   dismissDamage, manualCard, resolveEnablerAcquisition, instructorGenerate,
   hasBlockingWindow, effectiveAirRange, resolvePendingAttack, resolvePendingCardCancel,
@@ -321,6 +321,8 @@ export default function OfficialGame({
   const [inspectedRollId, setInspectedRollId] = useState('');
   const [configuringEnabler, setConfiguringEnabler] = useState<number | null>(null);
   const [logCollapsed, setLogCollapsed] = useState(false);
+  const [watchSpeed, setWatchSpeed] = useState<'slow' | 'normal' | 'fast'>('normal');
+  const [aiCopied, setAiCopied] = useState(false);
 
   const responderSide: Side = s.pendingCardCancel
     ? s.pendingCardCancel.cancellerSide
@@ -333,7 +335,7 @@ export default function OfficialGame({
         : s.pendingReaction
           ? s.pendingReaction.side
           : s.active;
-  const viewer: Side = s.cpu ? s.human : responderSide;
+  const viewer: Side = s.watch ? s.active : s.cpu ? s.human : responderSide;
   const turnKey = [
     s.ato,
     s.turn,
@@ -409,7 +411,23 @@ export default function OfficialGame({
 
   const blocking = hasBlockingWindow(s);
 
+  const watchDelay = watchSpeed === 'fast' ? 350 : watchSpeed === 'slow' ? 1800 : 900;
+
   useEffect(() => {
+    if (s.watch) {
+      if (s.paused || s.phase !== 'play') return;
+      const id = setTimeout(() => {
+        set(p => {
+          try {
+            return stepWatchAgent(p);
+          } catch (e) {
+            M(`Watch Agent paused: ${e}`);
+            return { ...p, paused: true };
+          }
+        });
+      }, watchDelay);
+      return () => clearTimeout(id);
+    }
     if (!s.cpu || s.paused || s.phase !== 'play' || s.active === s.human || blocking) return;
     const id = setTimeout(() => {
       set(p => {
@@ -422,10 +440,10 @@ export default function OfficialGame({
       });
     }, 1000);
     return () => clearTimeout(id);
-  }, [s.cpu, s.paused, s.phase, s.active, s.turn, blocking, s.human]);
+  }, [s.watch, s.cpu, s.paused, s.phase, s.active, s.turn, blocking, s.human, watchDelay, s.pendingAttack, s.pendingCardCancel, s.pendingReaction, s.pendingRemove, s.pendingDiscard, s.pendingAcquire, s.pending]);
 
-  const busy = s.cpu && s.active !== s.human && !blocking;
-  const canAct = s.phase === 'play' && !(s.cpu && s.active !== s.human) && !blocking;
+  const busy = s.watch || (s.cpu && s.active !== s.human && !blocking);
+  const canAct = !s.watch && s.phase === 'play' && !(s.cpu && s.active !== s.human) && !blocking;
   const enemy = other(s.active);
 
   // Active token (either being dragged or clicked/selected)
@@ -862,7 +880,7 @@ export default function OfficialGame({
   const targetName = (t: Token) =>
     `${t.side} ${t.side === viewer || t.acquired ? spec(t).name : 'unacquired token'} · ${t.place === 'standoff' ? 'standoff' : `band ${t.band}`} · AV ${spec(t).av}`;
 
-  const hiddenPassPlay = !s.cpu && s.phase === 'play' && revealedTurn !== turnKey;
+  const hiddenPassPlay = !s.cpu && !s.watch && s.phase === 'play' && revealedTurn !== turnKey;
 
   const friendlySquadrons = s.squadrons.filter(q => q.side === viewer);
   const enemySquadrons = s.squadrons.filter(q => q.side !== viewer);
@@ -982,7 +1000,12 @@ export default function OfficialGame({
             <div className="heading">
               <div>
                 <p className="eyebrow">
-                  ATTRITION / STANDARD · {s.cpu ? `YOU: ${s.human} / CPU: ${other(s.human)}` : 'LOCAL PASS & PLAY'}
+                  ATTRITION / STANDARD ·{' '}
+                  {s.watch
+                    ? `WATCH AGENTS · US CPU vs PRC CPU (Active: ${s.active})`
+                    : s.cpu
+                      ? `YOU: ${s.human} / CPU: ${other(s.human)}`
+                      : 'LOCAL PASS & PLAY'}
                 </p>
                 <h2>
                   {s.phase === 'finished'
@@ -1001,11 +1024,56 @@ export default function OfficialGame({
               <div className="phase">
                 ATO {s.ato}/2 · Turn {s.turn}
                 <span>{s.phase}</span>
-                {s.cpu && (
-                  <button onClick={() => edit(n => { n.paused = !n.paused; })}>
-                    {s.paused ? 'Resume CPU' : 'Pause CPU'}
-                  </button>
+                {s.watch ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={s.phase !== 'play'}
+                      onClick={() => set(p => stepWatchAgent(p))}
+                    >
+                      Next ▸
+                    </button>
+                    <button
+                      type="button"
+                      className={!s.paused ? 'primary' : ''}
+                      onClick={() => edit(n => { n.paused = !n.paused; })}
+                    >
+                      {s.paused ? 'Auto ▶' : 'Pause ⏸'}
+                    </button>
+                    <select
+                      aria-label="Watch speed"
+                      value={watchSpeed}
+                      onChange={e => setWatchSpeed(e.target.value as 'slow' | 'normal' | 'fast')}
+                    >
+                      <option value="slow">Slow</option>
+                      <option value="normal">Normal</option>
+                      <option value="fast">Fast</option>
+                    </select>
+                  </>
+                ) : (
+                  s.cpu && (
+                    <button onClick={() => edit(n => { n.paused = !n.paused; })}>
+                      {s.paused ? 'Resume CPU' : 'Pause CPU'}
+                    </button>
+                  )
                 )}
+                <button
+                  type="button"
+                  className="copy-ai-btn"
+                  title="Copy current tactical state as structured text for an AI assistant"
+                  onClick={() => {
+                    const text = formatStateForAI(s);
+                    navigator.clipboard?.writeText(text).then(
+                      () => {
+                        setAiCopied(true);
+                        setTimeout(() => setAiCopied(false), 1800);
+                      },
+                      () => M('Clipboard copy unavailable in this browser.'),
+                    );
+                  }}
+                >
+                  {aiCopied ? '✓ Copied for AI' : '🤖 Copy state for AI'}
+                </button>
               </div>
             </div>
 
@@ -1961,7 +2029,31 @@ export default function OfficialGame({
                                     }}
                                   >
                                     <span>{baseSide} Airbase</span>
-                                    <small>Dmg {s.baseDamage[baseSide]}/3</small>
+                                    <div
+                                      className="base-vp-boxes"
+                                      title={`Airbase Damage ${s.baseDamage[baseSide]}/3 (${s.baseDamage[baseSide]} VP to ${other(baseSide)})`}
+                                    >
+                                      {[0, 1, 2].map(idx => (
+                                        <span key={idx} className={`vp-box ${idx < s.baseDamage[baseSide] ? 'hit' : ''}`}>
+                                          {idx < s.baseDamage[baseSide] ? '☒' : '☐'}
+                                        </span>
+                                      ))}
+                                    </div>
+                                    <div className="base-tracks">
+                                      <span className="track-pill" title={`${baseSide} Cyber Rate ${s.cyber[baseSide]}/4`}>
+                                        CYB{' '}
+                                        {[1, 2, 3, 4].map(lvl => (
+                                          <i key={lvl} className={`cyb-pip ${lvl <= s.cyber[baseSide] ? 'on' : ''}`} />
+                                        ))}
+                                        <em>{s.cyber[baseSide]}</em>
+                                      </span>
+                                      <span
+                                        className={`track-pill intel ${s.intel[baseSide] ? 'adv' : ''}`}
+                                        title={s.intel[baseSide] ? `${baseSide} holds Intel Advantage` : `${baseSide} Intel Normal`}
+                                      >
+                                        {s.intel[baseSide] ? 'ADV' : 'NRM'}
+                                      </span>
+                                    </div>
                                   </button>
                                   {baseShooter && (
                                     <button
@@ -2122,6 +2214,57 @@ export default function OfficialGame({
                       <p className="muted">
                         Tip: Drag a Squadron card onto a highlighted band to deploy, drag a friendly token to a green band to move, or drag it directly onto a highlighted enemy token/base to acquire or shoot. Every action also works with click/keyboard buttons below.
                       </p>
+                    </section>
+
+                    {/* 4b. Visual Shot Down / Graveyard Trays */}
+                    <section className="shot-down-grid" aria-label="Shot down units and destroyed squadrons">
+                      {(['US', 'PRC'] as Side[]).map(lostSide => {
+                        const deadTokens = s.tokens.filter(t => t.side === lostSide && t.destroyed);
+                        const deadSquads = s.squadrons.filter(q => q.side === lostSide && q.damage >= 2);
+                        const vpAwarded =
+                          deadTokens.reduce((sum, t) => sum + spec(t).vp, 0) + deadSquads.length * 2;
+                        const scorer = other(lostSide);
+                        return (
+                          <div className={`shot-down-tray ${lostSide.toLowerCase()}`} key={lostSide}>
+                            <div className="shot-down-head">
+                              <strong>{lostSide} SHOT DOWN</strong>
+                              <span className="shot-down-vp">
+                                {scorer} +{vpAwarded} VP
+                              </span>
+                            </div>
+                            <div className="shot-down-items">
+                              {deadTokens.length === 0 && deadSquads.length === 0 ? (
+                                <span className="muted">No losses yet</span>
+                              ) : (
+                                <>
+                                  {deadTokens.map(t => (
+                                    <div
+                                      key={t.id}
+                                      className="dead-chit"
+                                      title={`${spec(t).name} (+${spec(t).vp} VP to ${scorer})`}
+                                    >
+                                      <TokenArt unit={t.unit} />
+                                      <span className="dead-x" aria-hidden="true">✗</span>
+                                      <span className="dead-vp">+{spec(t).vp}</span>
+                                    </div>
+                                  ))}
+                                  {deadSquads.map(q => (
+                                    <div
+                                      key={`sq-${q.card}`}
+                                      className="dead-chit dead-squad"
+                                      title={`#${q.card} ${card(q.card).name} Squadron Destroyed (+2 VP to ${scorer})`}
+                                    >
+                                      <span className="dead-sq-label">#{q.card} SQ</span>
+                                      <span className="dead-x" aria-hidden="true">✗</span>
+                                      <span className="dead-vp">+2</span>
+                                    </div>
+                                  ))}
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </section>
 
                     {/* 5. Sequenced Step-by-Step Controls (Step 1: Squadrons · Step 2: MAS Combat · Step 3: Enablers) */}
@@ -2432,10 +2575,19 @@ export default function OfficialGame({
                             : 'None'}
                         </span>
                       </div>
-                      <div className="cards">
-                        {s.decks[viewer]
-                          .filter(id => card(id).kind === 'Enabler')
-                          .map(id => {
+                      {(() => {
+                        const allEnablers = s.decks[viewer].filter(id => card(id).kind === 'Enabler');
+                        const spentSet = (id: number) =>
+                          s.discarded.includes(id) || s.used.includes(id) || s.spent.includes(id);
+                        const playableEnablers = allEnablers.filter(id => !spentSet(id));
+                        const spentEnablers = allEnablers.filter(spentSet);
+                        return (
+                          <>
+                            <div className="cards">
+                              {playableEnablers.length === 0 && (
+                                <p className="muted">No remaining playable Enablers in hand.</p>
+                              )}
+                              {playableEnablers.map(id => {
                             const status = enablerStatus(id);
                             const blocked = status.blocked;
                             const isConfiguring = configuringEnabler === id && !blocked;
@@ -2653,7 +2805,31 @@ export default function OfficialGame({
                               </article>
                             );
                           })}
-                      </div>
+                            </div>
+                            {spentEnablers.length > 0 && (
+                              <div className="spent-enablers-tray">
+                                <div className="spent-tray-head">
+                                  <span>Spent / Used Enablers ({spentEnablers.length})</span>
+                                </div>
+                                <div className="cards spent-cards">
+                                  {spentEnablers.map(id => {
+                                    const status = enablerStatus(id);
+                                    return (
+                                      <article className="card spent-card" key={id}>
+                                        <CardArt card={card(id)} lazy />
+                                        <small>
+                                          #{id} · {card(id).use} · {status.note}
+                                        </small>
+                                        <h3>{card(id).name}</h3>
+                                      </article>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </section>
 
                     {/* 7. Opponent Squadron Roster */}

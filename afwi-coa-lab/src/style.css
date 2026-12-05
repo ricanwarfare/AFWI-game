@@ -341,3 +341,180 @@
 .winchester-badge.full { background: #4a1922; border: 1px solid #ff7a8f; color: #ffd1d9; }
 .piece.winchester-partial { border-color: #d69c36; }
 .piece.winchester-full { border-color: #d95d72; opacity: .88; }
+
+/* Watch Agents, AI State Export, Base Tracks, Shot Down Trays, and Spent Enablers */
+.copy-ai-btn {
+  border-color: rgba(110, 224, 209, 0.35);
+  color: #bfece6;
+}
+.copy-ai-btn:hover {
+  border-color: rgba(110, 224, 209, 0.7);
+}
+
+.base-vp-boxes {
+  display: inline-flex;
+  gap: 2px;
+  font-size: 0.9rem;
+  line-height: 1;
+  margin-top: 2px;
+}
+.vp-box {
+  color: #6b7d93;
+}
+.vp-box.hit {
+  color: #ff6b81;
+  font-weight: 700;
+}
+
+.base-tracks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  justify-content: center;
+}
+.track-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(12, 22, 34, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 0.65rem;
+  letter-spacing: 0.03em;
+  color: #a9bacd;
+}
+.track-pill em {
+  font-style: normal;
+  color: #e8c782;
+  font-weight: 600;
+  margin-left: 2px;
+}
+.cyb-pip {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+}
+.cyb-pip.on {
+  background: #e8c782;
+  box-shadow: 0 0 4px rgba(232, 199, 130, 0.55);
+}
+.track-pill.intel.adv {
+  border-color: rgba(232, 199, 130, 0.5);
+  color: #e8c782;
+  font-weight: 600;
+}
+
+.shot-down-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+.shot-down-tray {
+  background: #0c1622;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.shot-down-tray.us {
+  border-left: 3px solid #6ee0d1;
+}
+.shot-down-tray.prc {
+  border-left: 3px solid #ff9aac;
+}
+.shot-down-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  letter-spacing: 0.05em;
+  margin-bottom: 6px;
+}
+.shot-down-tray.us .shot-down-head strong {
+  color: #6ee0d1;
+}
+.shot-down-tray.prc .shot-down-head strong {
+  color: #ff9aac;
+}
+.shot-down-vp {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(232, 199, 130, 0.14);
+  color: #e8c782;
+  border: 1px solid rgba(232, 199, 130, 0.3);
+}
+.shot-down-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 28px;
+  align-items: center;
+}
+.dead-chit {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 107, 129, 0.32);
+  opacity: 0.85;
+}
+.dead-chit.dead-squad {
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  color: #cbd5e1;
+}
+.dead-x {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #d9485f;
+  color: #fff;
+  font-size: 0.62rem;
+  line-height: 14px;
+  text-align: center;
+  font-weight: 700;
+}
+.dead-vp {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #122130;
+  border: 1px solid rgba(232, 199, 130, 0.55);
+  color: #e8c782;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 13px;
+}
+
+.spent-enablers-tray {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+}
+.spent-tray-head {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8ea1b8;
+  margin-bottom: 8px;
+}
+.spent-cards {
+  opacity: 0.6;
+}
+.spent-card {
+  filter: grayscale(0.45);
+}

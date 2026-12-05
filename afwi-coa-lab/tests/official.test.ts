@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import{officialCards,units,automatedCards}from'../src/official-data';
-import{officialInitial,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,recordActionNote,liveScoreBreakdown,adjustScore,resolveAnnexDTieBreak,type OfficialState}from'../src/official-engine';
+import{officialInitial,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,stepWatchAgent,formatStateForAI,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,recordActionNote,liveScoreBreakdown,adjustScore,resolveAnnexDTieBreak,type OfficialState}from'../src/official-engine';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 function play():OfficialState{let s=prepareOfficial(officialInitial());s.phase='play';s.clock.atoDeadline=Date.now()+100000;s.clock.turnDeadline=Date.now()+100000;return s;}
@@ -325,4 +325,48 @@ test('Annex D tie-breaker and recovered squadron D4 reactivation rule match Sep 
   assert.equal(r.squadrons.find(q => q.card === 6)!.recovered, true);
   r = activate(r, 6, 1, false, false, () => 0); // rolls 1 -> broken!
   assert.equal(r.tokens.filter(x => x.squadron === 6 && x.destroyed).length, 4);
+});
+
+test('stepWatchAgent advances CPU vs CPU turns and resolves blocking windows cleanly', () => {
+  let s = prepareOfficial(officialInitial('US', true, 'Practice', true));
+  s.phase = 'play';
+  s.clock.atoDeadline = Date.now() + 100000;
+  s.clock.turnDeadline = Date.now() + 100000;
+  assert.equal(s.watch, true);
+  assert.equal(s.active, 'US');
+
+  // Step US turn
+  const afterUS = stepWatchAgent(s, four);
+  assert.equal(s.active, 'US'); // original state not mutated
+  assert.equal(afterUS.active, 'PRC');
+  assert.ok(afterUS.tokens.some(t => t.side === 'US'));
+
+  // Step PRC turn
+  const afterPRC = stepWatchAgent(afterUS, four);
+  assert.equal(afterPRC.active, 'US');
+  assert.ok(afterPRC.tokens.some(t => t.side === 'PRC'));
+
+  // Resolve a blocking base-damage allocation window
+  const blocked: OfficialState = {
+    ...afterPRC,
+    pending: { side: 'PRC', location: 'base', amount: 1 },
+  };
+  const resolved = stepWatchAgent(blocked, four);
+  assert.equal(resolved.pending, null);
+  assert.equal(resolved.baseDamage.PRC + resolved.squadrons.filter(q => q.side === 'PRC').reduce((a, q) => a + q.damage, 0), 1);
+});
+
+test('formatStateForAI exports tactical summary and respects fog of war', () => {
+  let s = play();
+  s = activate(s, 5, 1);
+  s.cyber.US = 2;
+  s.intel.US = true;
+  const text = formatStateForAI(s);
+  assert.match(text, /AFWI COA LAB/);
+  assert.match(text, /Cyber Track: US 2\/4/);
+  assert.match(text, /US HAND \(Enablers available\):/);
+  // Hidden enemy enablers are not leaked unless intelSeen includes them
+  const prcEnabler = s.decks.PRC.find(id => officialCards.find(c => c.id === id)!.kind === 'Enabler')!;
+  const prcEnablerName = officialCards.find(c => c.id === prcEnabler)!.name;
+  assert.ok(!text.includes(prcEnablerName));
 });

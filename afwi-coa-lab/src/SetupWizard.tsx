@@ -69,10 +69,15 @@ export function SetupWizard({ state, edit, prepare, onOpenStrategyDecks }: Wizar
   if (step === 0) {
     content = (
       <div className="setup-settings">
-        <label>Opponent<select value={state.cpu ? 'CPU' : 'Local player'} onChange={e => edit(draft => { draft.cpu = e.target.value === 'CPU'; })}>
-          <option>CPU</option><option>Local player</option>
+        <label>Opponent<select value={state.watch ? 'Watch Agents (CPU vs CPU)' : state.cpu ? 'CPU' : 'Local player'} onChange={e => edit(draft => {
+          const val = e.target.value;
+          draft.watch = val === 'Watch Agents (CPU vs CPU)';
+          draft.cpu = val !== 'Local player';
+          if (draft.watch) draft.paused = false;
+        })}>
+          <option>CPU</option><option>Local player</option><option>Watch Agents (CPU vs CPU)</option>
         </select></label>
-        <label>{state.cpu ? 'Your side' : 'First deck to configure'}<select value={state.human} onChange={e => edit(draft => { draft.human = e.target.value as Side; })}>
+        <label>{state.watch ? 'First player' : state.cpu ? 'Your side' : 'First deck to configure'}<select value={state.human} onChange={e => edit(draft => { draft.human = e.target.value as Side; })}>
           <option>US</option><option>PRC</option>
         </select></label>
         <label>Session timing<select value={state.mode} onChange={e => edit(draft => { draft.mode = e.target.value as OfficialState['mode']; })}>
