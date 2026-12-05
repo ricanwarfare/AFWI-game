@@ -445,7 +445,7 @@ export default function OfficialGame({
   const update = (f: (s: OfficialState) => OfficialState) => {
     try {
       const n = f(s);
-      U(p => [...p.slice(-29), s]);
+      U(p => [...p.slice(-59), s]);
       set(n);
       setInspectedRollId('');
       setConfiguringEnabler(null);
@@ -453,6 +453,51 @@ export default function OfficialGame({
     } catch (e) {
       M(String(e));
     }
+  };
+
+  const canUndo = undo.length > 0;
+  const prevTurnIdx = (() => {
+    for (let i = undo.length - 1; i >= 0; i--) {
+      const snap = undo[i];
+      if (snap.phase !== 'play') continue;
+      const isDiffTurn = snap.ato !== s.ato || snap.turn !== s.turn || snap.active !== s.active;
+      if (!isDiffTurn) continue;
+      if (s.cpu && !s.watch && snap.active !== s.human) continue;
+      let start = i;
+      while (
+        start > 0 &&
+        undo[start - 1].phase === 'play' &&
+        undo[start - 1].ato === snap.ato &&
+        undo[start - 1].turn === snap.turn &&
+        undo[start - 1].active === snap.active
+      ) {
+        start--;
+      }
+      return start;
+    }
+    return -1;
+  })();
+
+  const performUndo = () => {
+    if (!undo.length) return;
+    const prev = undo[undo.length - 1];
+    set(prev);
+    U(p => p.slice(0, -1));
+    S('');
+    Q(0);
+    setConfiguringEnabler(null);
+    M(`↶ Undid last action (ATO ${prev.ato} · Turn ${prev.turn})`);
+  };
+
+  const performPrevTurn = () => {
+    if (prevTurnIdx < 0) return;
+    const prev = undo[prevTurnIdx];
+    set(prev);
+    U(p => p.slice(0, prevTurnIdx));
+    S('');
+    Q(0);
+    setConfiguringEnabler(null);
+    M(`⏮ Returned to start of ${prev.active} Turn ${prev.turn} (ATO ${prev.ato})`);
   };
 
   const edit = (f: (n: OfficialState) => void) =>
@@ -529,19 +574,22 @@ export default function OfficialGame({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (view !== 'Play' || !canAct || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (view !== 'Play' || e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'e' || e.key === 'E') {
+      if (canAct && (e.key === 'e' || e.key === 'E')) {
         e.preventDefault();
         update(n => endOfficialTurn(n));
         S('');
         Q(0);
+      } else if (canUndo && !busy && (e.key === 'z' || e.key === 'Z')) {
+        e.preventDefault();
+        performUndo();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [view, canAct]);
+  }, [view, canAct, canUndo, busy, undo, s]);
 
   // Active token (either being dragged or clicked/selected)
   const activeTokenId = dragItem?.type === 'token' ? dragItem.tokenId : selected;
@@ -1358,17 +1406,24 @@ export default function OfficialGame({
                       <section className="panel compact-score-panel">
                         <div className="section-title">
                           <h3>Clocks</h3>
-                          <button
-                            disabled={!undo.length || busy}
-                            onClick={() => {
-                              set(undo.at(-1)!);
-                              U(p => p.slice(0, -1));
-                              S('');
-                              Q(0);
-                            }}
-                          >
-                            Undo
-                          </button>
+                          <div className="row" style={{ gap: '.35rem' }}>
+                            <button
+                              type="button"
+                              disabled={!canUndo || busy}
+                              title="Undo last action (Shortcut: Z)"
+                              onClick={performUndo}
+                            >
+                              ↶ Undo
+                            </button>
+                            <button
+                              type="button"
+                              disabled={prevTurnIdx < 0 || busy}
+                              title="Return to the start of your previous turn"
+                              onClick={performPrevTurn}
+                            >
+                              ⏮ Prev Turn
+                            </button>
+                          </div>
                         </div>
                         <p className="clock-inline">
                           ATO <b>{clock(s.clock.atoDeadline, now)}</b> · Turn <b>{clock(s.clock.turnDeadline, now)}</b>
@@ -3157,6 +3212,22 @@ export default function OfficialGame({
                       </button>
                     </div>
                     <div className="dock-actions">
+                      <button
+                        type="button"
+                        disabled={!canUndo || busy}
+                        title="Undo last action (Shortcut: Z)"
+                        onClick={performUndo}
+                      >
+                        ↶ Undo
+                      </button>
+                      <button
+                        type="button"
+                        disabled={prevTurnIdx < 0 || busy}
+                        title="Return to the start of your previous turn"
+                        onClick={performPrevTurn}
+                      >
+                        ⏮ Prev Turn
+                      </button>
                       <button
                         type="button"
                         disabled={!canAct || !!s.use.category || s.use.enabler}
