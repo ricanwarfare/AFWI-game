@@ -527,6 +527,22 @@ export default function OfficialGame({
   const canAct = !s.watch && s.phase === 'play' && !(s.cpu && s.active !== s.human) && !blocking;
   const enemy = other(s.active);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (view !== 'Play' || !canAct || e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'e' || e.key === 'E') {
+        e.preventDefault();
+        update(n => endOfficialTurn(n));
+        S('');
+        Q(0);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [view, canAct]);
+
   // Active token (either being dragged or clicked/selected)
   const activeTokenId = dragItem?.type === 'token' ? dragItem.tokenId : selected;
   const token = s.tokens.find(t => t.id === activeTokenId);
@@ -3040,6 +3056,77 @@ export default function OfficialGame({
                       onRecordNote={note => update(n => recordActionNote(n, note))}
                       onExportLog={() => download('afwi-sos-action-log.txt', officialWorksheet(s))}
                     />
+                  </div>
+                )}
+
+                {s.phase === 'play' && !s.watch && (
+                  <div className="sticky-turn-dock" role="region" aria-label="Quick turn actions">
+                    <div className="dock-left">
+                      <span className={`dock-side ${s.active}`}>
+                        {s.active} Turn {s.turn}
+                      </span>
+                      <span className="dock-usage">
+                        {s.use.category === 'activate'
+                          ? 'Sq ✓'
+                          : s.use.category === 'mas'
+                            ? `M:${s.use.move ? '✓' : '·'} A:${s.use.acquire ? '✓' : '·'} S:${s.use.shoot ? '✓' : '·'}`
+                            : 'No Sq/MAS yet'}
+                        {' · '}
+                        Enab:{s.use.enabler ? '✓' : '○'}
+                      </span>
+                    </div>
+                    <div className="dock-jumps">
+                      <button
+                        type="button"
+                        onClick={() => document.querySelector('.board-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      >
+                        ↑ Board
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById('step-squadrons-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      >
+                        Squadrons
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById('step-mas-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      >
+                        MAS
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById('step-enablers-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      >
+                        Enablers
+                      </button>
+                    </div>
+                    <div className="dock-actions">
+                      <button
+                        type="button"
+                        disabled={!canAct || !!s.use.category || s.use.enabler}
+                        onClick={() => {
+                          update(n => endOfficialTurn(n, true));
+                          S('');
+                          Q(0);
+                        }}
+                      >
+                        {s.passes === 1 ? 'Pass & finish ATO' : 'Pass turn'}
+                      </button>
+                      <button
+                        type="button"
+                        className="primary"
+                        title="End turn (Shortcut: E)"
+                        disabled={!canAct}
+                        onClick={() => {
+                          update(n => endOfficialTurn(n));
+                          S('');
+                          Q(0);
+                        }}
+                      >
+                        End turn (E)
+                      </button>
+                    </div>
                   </div>
                 )}
               </>

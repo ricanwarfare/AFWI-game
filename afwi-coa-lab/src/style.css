@@ -600,3 +600,63 @@
 .piece.is-acquired {
   box-shadow: 0 0 0 1px rgba(240, 184, 73, 0.35);
 }
+
+/* Sticky Bottom Turn Action Dock */
+.sticky-turn-dock {
+  position: sticky;
+  bottom: .55rem;
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .65rem;
+  margin-top: .85rem;
+  padding: .55rem .9rem;
+  border-radius: 10px;
+  background: rgba(11, 22, 34, 0.94);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(110, 224, 209, 0.35);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+.dock-left {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  flex-wrap: wrap;
+}
+.dock-side {
+  font-size: .78rem;
+  font-weight: 700;
+  padding: .18rem .55rem;
+  border-radius: 999px;
+  letter-spacing: .04rem;
+}
+.dock-side.US {
+  background: rgba(110, 224, 209, 0.16);
+  border: 1px solid rgba(110, 224, 209, 0.45);
+  color: #9effef;
+}
+.dock-side.PRC {
+  background: rgba(255, 154, 172, 0.16);
+  border: 1px solid rgba(255, 154, 172, 0.45);
+  color: #ffc2cc;
+}
+.dock-usage {
+  font-size: .78rem;
+  color: #aac3d6;
+}
+.dock-jumps {
+  display: flex;
+  gap: .35rem;
+  flex-wrap: wrap;
+}
+.dock-jumps button {
+  padding: .28rem .55rem;
+  font-size: .75rem;
+}
+.dock-actions {
+  display: flex;
+  gap: .45rem;
+  align-items: center;
+}
