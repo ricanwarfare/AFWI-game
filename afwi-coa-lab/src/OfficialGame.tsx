@@ -10,7 +10,7 @@ import {
   resolvePendingRemove, resolvePendingDiscard, resolvePendingReaction,
   recordActionNote, liveScoreBreakdown, adjustScore, resolveAnnexDTieBreak,
   ENABLER_SPAWN_UNIT, PURE_RESPONSE_CARDS, PLASSF_CARDS, cardAvailableInHand,
-  type OfficialState, type OAction, type Token, type RollRecord, type EnablerOptions,
+  type OfficialState, type OAction, type Token, type RollRecord, type EnablerOptions, type CpuDifficulty,
 } from './official-engine';
 import { SetupWizard, SetupProgress } from './SetupWizard';
 import { CardArt, CardMagnifierProvider, CardPreviewChip, SquadBack, TokenArt } from './CardArt';
@@ -1170,6 +1170,28 @@ export default function OfficialGame({
               <div className="phase">
                 ATO {s.ato}/2 · Turn {s.turn}
                 <span>{s.phase}</span>
+                {s.cpu && (
+                  <select
+                    aria-label="CPU difficulty"
+                    title="Select CPU difficulty (Easy, Medium, Hard)"
+                    value={s.cpuDifficulty || 'hard'}
+                    onChange={e => {
+                      const diff = e.target.value as CpuDifficulty;
+                      edit(n => {
+                        n.cpuDifficulty = diff;
+                        if (n.phase === 'setup') {
+                          const updated = assignCpuStrategyDecks(n);
+                          n.decks = updated.decks;
+                          n.cpuDeckId = updated.cpuDeckId;
+                        }
+                      });
+                    }}
+                  >
+                    <option value="easy">CPU: Easy</option>
+                    <option value="medium">CPU: Medium</option>
+                    <option value="hard">CPU: Hard</option>
+                  </select>
+                )}
                 {s.watch ? (
                   <>
                     <button
