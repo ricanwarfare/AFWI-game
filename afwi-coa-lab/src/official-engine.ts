@@ -1,6 +1,6 @@
 import { officialCards as cards, units, automatedCards, type Side, type UnitSpec } from './official-data';
 
-export type Squadron = { card: number; side: Side; location: 'base' | 'contingency'; damage: number; activated: boolean };
+export type Squadron = { card: number; side: Side; location: 'base' | 'contingency'; damage: number; activated: boolean; recovered?: boolean };
 export type Token = {
   id: string;
   unit: string;
@@ -659,8 +659,40 @@ export function activate(
     });
   } else {
     q.activated = true;
+    const beforeLen = n.tokens.length;
     const count = makeTokens(n, q, band, standoff, random);
-    log(n, `${n.active} activated #${id} ${card(id).name}: ${count} tokens`);
+    if (q.recovered) {
+      q.recovered = false;
+      const r = d4(random);
+      const created = n.tokens.slice(beforeLen);
+      if (r === 1) {
+        for (const t of created) destroy(n, t);
+      }
+      log(
+        n,
+        `${n.active} recovered squadron #${id} ${card(id).name} reactivation D4 ${r}: ${r === 1 ? 'broken! All tokens sent to graveyard' : `${count} token(s) deployed`}`,
+      );
+      recordRoll(n, {
+        side: n.active,
+        kind: 'Relaunch',
+        actor: `#${id} ${card(id).name} (Recovered)`,
+        dice: [r],
+        mode: 'Normal',
+        picked: r,
+        bonus: 0,
+        total: r,
+        threshold: 2,
+        comparison: `D4 (${r}) vs Reactivation 2+`,
+        checks: [
+          'Guide Annex A p.25: Recovered squadron reactivation rolls D4',
+          'Roll 2+ deploys face-down; 1 breaks all generated tokens for opponent VP',
+        ],
+        success: r >= 2,
+        outcome: r === 1 ? `Broken! ${created.length} token(s) destroyed` : `Deployed ${count} token(s)`,
+      });
+    } else {
+      log(n, `${n.active} activated #${id} ${card(id).name}: ${count} tokens`);
+    }
   }
   n.passes = 0;
   return n;
@@ -1780,6 +1812,7 @@ function executeEnablerEffect(n: OfficialState, id: number, side: Side, opts: En
     if (deadSq) {
       deadSq.damage = 0;
       deadSq.activated = false;
+      deadSq.recovered = true;
       n.destroyedSquadrons = n.destroyedSquadrons.filter(cid => cid !== deadSq.card);
       const u = units.find(item => item.id === card(deadSq.card).unit)!;
       const deadToks = n.tokens.filter(t => t.squadron === deadSq.card && t.destroyed);
@@ -2219,6 +2252,80 @@ export function nextOfficialATO(s: OfficialState): OfficialState {
     }
   }
   log(n, 'ATO 2: no initiative bid or cyber roll; opposite initial side starts. Select available decks.');
+  return n;
+}
+
+export function resolveAnnexDTieBreak(s: OfficialState, random?: () => number): OfficialState {
+  const n = structuredClone(s);
+  if (n.phase !== 'score' || n.ato !== 2 || n.scores.US !== n.scores.PRC) return n;
+
+  const tally = (side: Side) => {
+    const enemy = other(side);
+    const dead = n.tokens.filter(t => t.side === enemy && t.destroyed);
+    return {
+      shipsAda: dead.filter(t => spec(t).kind === 'ship' || spec(t).kind === 'ground').length,
+      squadrons: n.squadrons.filter(q => q.side === enemy && q.damage >= 2).length,
+      otherTokens: dead.filter(t => spec(t).kind === 'air').length,
+      baseDamage: n.baseDamage[enemy],
+    };
+  };
+
+  const us = tally('US');
+  const prc = tally('PRC');
+  let winner: Side | null = null;
+  let criterion = '';
+
+  const checks: Array<[string, number, number]> = [
+    ['Ships/ADA destroyed', us.shipsAda, prc.shipsAda],
+    ['Squadron Cards destroyed', us.squadrons, prc.squadrons],
+    ['Aircraft/other tokens destroyed', us.otherTokens, prc.otherTokens],
+    ['Damage to Airbase', us.baseDamage, prc.baseDamage],
+  ];
+
+  for (const [label, uVal, pVal] of checks) {
+    if (uVal !== pVal) {
+      winner = uVal > pVal ? 'US' : 'PRC';
+      criterion = `${label} (${uVal} vs ${pVal})`;
+      break;
+    }
+  }
+
+  if (!winner) {
+    let usWins = 0;
+    let prcWins = 0;
+    const rounds: string[] = [];
+    for (let i = 0; i < 15 && usWins < 2 && prcWins < 2; i++) {
+      const u = d4(random);
+      const p = d4(random);
+      if (u > p) usWins++;
+      else if (p > u) prcWins++;
+      rounds.push(`${u}-${p}`);
+    }
+    winner = usWins >= prcWins ? 'US' : 'PRC';
+    criterion = `Best-of-3 dice (${rounds.join(', ')})`;
+    recordRoll(n, {
+      side: winner,
+      kind: 'Initiative',
+      actor: 'Annex D Best-of-3 Tie-Break',
+      target: `${winner} wins ${Math.max(usWins, prcWins)}–${Math.min(usWins, prcWins)}`,
+      dice: [usWins, prcWins],
+      mode: 'Normal',
+      picked: Math.max(usWins, prcWins),
+      bonus: 0,
+      total: Math.max(usWins, prcWins),
+      threshold: 2,
+      comparison: `Bo3 Rounds: ${rounds.join(', ')}`,
+      checks: ['Guide p.23 & Annex D p.28: Best of 3 dice rolls determines tied winner (+1 VP)'],
+      success: true,
+      outcome: `${winner} awarded +1 tie-break VP`,
+    });
+  }
+
+  n.scores[winner]++;
+  n.winner = winner;
+  n.reason = `Annex D tie-break: ${criterion} (+1 VP)`;
+  n.phase = 'finished';
+  log(n, `Campaign finished: ${n.winner} wins ${n.scores.US}–${n.scores.PRC} (${n.reason})`);
   return n;
 }
 

@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import{officialCards,units,automatedCards}from'../src/official-data';
-import{officialInitial,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,recordActionNote,liveScoreBreakdown,adjustScore,type OfficialState}from'../src/official-engine';
+import{officialInitial,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,recordActionNote,liveScoreBreakdown,adjustScore,resolveAnnexDTieBreak,type OfficialState}from'../src/official-engine';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 function play():OfficialState{let s=prepareOfficial(officialInitial());s.phase='play';s.clock.atoDeadline=Date.now()+100000;s.clock.turnDeadline=Date.now()+100000;return s;}
@@ -300,4 +300,29 @@ test('live Score Keeper computes real-time VP breakdown and manual adjustments p
   s = scoreATO(s);
   assert.equal(s.scores.US, 6);
   assert.equal(s.scores.PRC, 1);
+});
+
+test('Annex D tie-breaker and recovered squadron D4 reactivation rule match Sep 2026 guide', () => {
+  // Annex D tie-break: equal total VP (3 vs 3), US destroyed 1 PRC ship (3 VP) while PRC inflicted 3 US base dmg (3 VP) -> US wins Ships/ADA tiebreak + 1 VP
+  let t = play();
+  t.ato = 2;
+  t.phase = 'score';
+  t.scores = { US: 3, PRC: 3 };
+  t.baseDamage.US = 3;
+  t.tokens.push({ id: 'prc-ddg', unit: 'PRC:Dalian #105', side: 'PRC', squadron: null, band: 4, place: 'graveyard', acquired: true, airAmmo: 0, surfaceAmmo: 0, destroyed: true });
+  t = resolveAnnexDTieBreak(t);
+  assert.equal(t.phase, 'finished');
+  assert.equal(t.winner, 'US');
+  assert.equal(t.scores.US, 4);
+  assert.match(t.reason, /Ships\/ADA/);
+
+  // Recovered squadron (#18 Rapid Resupply) rolls D4 on reactivation; rolling 1 breaks generated tokens
+  let r = play();
+  r.decks.US.push(18);
+  const f15Sq = r.squadrons.find(q => q.card === 6)!;
+  f15Sq.damage = 2;
+  r = playEnabler(r, 18, { cardId: 6 });
+  assert.equal(r.squadrons.find(q => q.card === 6)!.recovered, true);
+  r = activate(r, 6, 1, false, false, () => 0); // rolls 1 -> broken!
+  assert.equal(r.tokens.filter(x => x.squadron === 6 && x.destroyed).length, 4);
 });

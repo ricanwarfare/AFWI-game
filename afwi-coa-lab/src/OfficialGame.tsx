@@ -8,7 +8,7 @@ import {
   dismissDamage, manualCard, resolveEnablerAcquisition, instructorGenerate,
   hasBlockingWindow, effectiveAirRange, resolvePendingAttack, resolvePendingCardCancel,
   resolvePendingRemove, resolvePendingDiscard, resolvePendingReaction,
-  recordActionNote, liveScoreBreakdown, adjustScore,
+  recordActionNote, liveScoreBreakdown, adjustScore, resolveAnnexDTieBreak,
   ENABLER_SPAWN_UNIT, PURE_RESPONSE_CARDS, PLASSF_CARDS, cardAvailableInHand,
   type OfficialState, type OAction, type Token, type RollRecord, type EnablerOptions,
 } from './official-engine';
@@ -1234,6 +1234,10 @@ export default function OfficialGame({
                           <button className="primary" onClick={() => update(nextOfficialATO)}>
                             Prepare ATO 2 from available cards
                           </button>
+                        ) : s.scores.US === s.scores.PRC ? (
+                          <button className="primary" onClick={() => update(n => resolveAnnexDTieBreak(n))}>
+                            Resolve Annex D Tie-Break (+1 VP)
+                          </button>
                         ) : (
                           <button className="primary" onClick={() => update(finishOfficial)}>
                             Complete campaign
@@ -1241,7 +1245,7 @@ export default function OfficialGame({
                         )}
                         {s.ato === 2 && s.scores.US === s.scores.PRC && (
                           <p className="validation">
-                            Tie: adjudicate ships/ADA, squadrons, aircraft/other tokens, base damage, then best-of-three dice. Record the winner below; a tied winner receives +1 VP.
+                            Tie ({s.scores.US}–{s.scores.PRC}): Annex D resolves by Ships/ADA → Squadron Cards → Aircraft/other Tokens → Damage to Airbase → Best-of-3 dice, awarding +1 VP to the winner.
                           </p>
                         )}
                       </section>
