@@ -259,11 +259,76 @@ export function StrategyDecksView({
         </div>
       </section>
 
-      {/* Empirical Card Rankings Table (4,000-Game Monte Carlo Study) */}
+      {/* Complete Strategy Guide for All Visible Decks */}
+      <section className="panel" aria-labelledby="all-playbooks-heading">
+        <div className="section-title">
+          <div>
+            <h3 id="all-playbooks-heading">Complete Strategy Guide — How to Pilot Every Deck</h3>
+            <span className="muted">
+              Side-by-side tactical playbooks, initiative bidding rules, key combos, and ATO 2 pivots for all {visibleDecks.length} visible decks
+            </span>
+          </div>
+        </div>
+        <div className="strategy-guides-grid">
+          {visibleDecks.map(d => (
+            <article key={d.id} className={`strategy-guide-card ${d.side}`}>
+              <header className="strategy-card-header">
+                <span className={`strategy-tier-badge ${d.tier === 'S-Tier' ? 's-tier' : 'a-tier'}`}>
+                  {d.side} · {d.tier}
+                </span>
+                <span className="strategy-wr-pill">
+                  <b>{d.winRate.toFixed(1)}%</b> WR · {d.avgVpFor.toFixed(1)}–{d.avgVpAgainst.toFixed(1)} VP
+                </span>
+              </header>
+              <h4>{d.name}</h4>
+              <p className="muted" style={{ margin: '0 0 .45rem' }}>{d.summary}</p>
+              <div className="intel-strip" style={{ marginBottom: '.55rem' }}>
+                <strong style={{ fontSize: '.74rem' }}>Squadrons:</strong>
+                {d.squadrons.map(id => <CardPreviewChip key={id} card={card(id)} />)}
+              </div>
+              <div className="intel-strip" style={{ marginBottom: '.65rem' }}>
+                <strong style={{ fontSize: '.74rem' }}>Enablers:</strong>
+                {d.enablers.map(id => <CardPreviewChip key={id} card={card(id)} />)}
+              </div>
+              <ol className="strategy-steps-list">
+                {d.playbook.map((step, i) => (
+                  <li key={i}>{step}</li>
+                ))}
+              </ol>
+              <div className="strategy-guide-meta">
+                <p><b>Initiative:</b> {d.initiativeTip}</p>
+                <p><b className="valid">Best vs:</b> {d.bestAgainst} · <b className="validation">Watch out:</b> {d.watchOutFor}</p>
+              </div>
+              <footer className="strategy-card-footer">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedDeckId(d.id);
+                    document.getElementById('active-deck-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                >
+                  Inspect Full Card Art
+                </button>
+                {state.phase === 'setup' ? (
+                  <button type="button" className="primary" onClick={() => onApplyDeck(d, false)}>
+                    Load {d.side} Deck
+                  </button>
+                ) : (
+                  <button type="button" className="primary" onClick={() => onStartCampaignWithDeck(d)}>
+                    Start Match as {d.side}
+                  </button>
+                )}
+              </footer>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* Empirical Card Rankings Table (3,000-Game Monte Carlo Study) */}
       <section className="panel">
-        <h3 id="sim-card-table-heading">Individual Card Win-Rate Rankings (4,000-Campaign Random-Deck Study)</h3>
+        <h3 id="sim-card-table-heading">Individual Card Win-Rate Rankings (3,000-Campaign Random-Deck Study)</h3>
         <p className="muted">
-          Marginal performance when randomly drafted across 4,000 full two-ATO campaigns (random baseline: US 59.4% WR / PRC 40.6% WR). Hover or focus any card chip to inspect its full card face.
+          Marginal performance when randomly drafted across 3,000 full two-ATO campaigns under Sep 2026 rules (random baseline: US 56.6% WR / PRC 43.4% WR). Hover or focus any card chip to inspect its full card face.
         </p>
         <div
           tabIndex={0}

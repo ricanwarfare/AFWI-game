@@ -327,3 +327,10 @@
 .score-adj-chip { color: #8de9dc; font-weight: 650; }
 .score-keeper-controls { display: flex; align-items: center; gap: .35rem; margin-top: .45rem; }
 .score-keeper-controls button { padding: .18rem .52rem; font-size: .76rem; font-weight: 700; min-width: 32px; }
+
+.strategy-guides-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 1rem; margin-top: .75rem; }
+.strategy-guide-card { display: flex; flex-direction: column; gap: .45rem; padding: 1rem; border: 1px solid #355068; border-radius: 8px; background: #0d1926; }
+.strategy-guide-card.PRC { border-color: #6a3d50; background: #1c131b; }
+.strategy-guide-card h4 { margin: .2rem 0 .1rem; font-size: 1.05rem; color: #f0f7fc; }
+.strategy-guide-meta { margin-top: .4rem; padding-top: .5rem; border-top: 1px solid #243a4d; font-size: .8rem; display: flex; flex-direction: column; gap: .25rem; }
+.strategy-guide-meta p { margin: 0; line-height: 1.45; }
