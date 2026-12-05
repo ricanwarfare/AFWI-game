@@ -1889,6 +1889,54 @@ export default function OfficialGame({
                           <span className="legend-pill shoot">Shoot in range</span>
                         </div>
                       </div>
+                      {s.phase === 'play' && (() => {
+                        const oppSide = other(viewer);
+                        const oppSquads = s.squadrons.filter(q => q.side === oppSide);
+                        const activatedOpp = oppSquads.filter(q => q.activated);
+                        const unactivatedCount = oppSquads.filter(q => !q.activated && q.damage < 2).length;
+                        const lastActivatedId = [...s.history]
+                          .reverse()
+                          .map(h => {
+                            const m = h.match(new RegExp(`\\b${oppSide}\\b.*activated #(\\d+)`));
+                            return m ? Number(m[1]) : 0;
+                          })
+                          .find(id => id > 0);
+                        return (
+                          <div className="enemy-activated-strip" aria-label={`${oppSide} activated squadrons`}>
+                            <span className="muted" style={{ fontSize: '.76rem', fontWeight: 600 }}>
+                              {oppSide} Squadrons:
+                            </span>
+                            {activatedOpp.length === 0 ? (
+                              <span className="muted" style={{ fontSize: '.76rem' }}>
+                                None activated yet ({unactivatedCount} face-down)
+                              </span>
+                            ) : (
+                              <>
+                                {activatedOpp.map(q => {
+                                  const alive = s.tokens.filter(t => t.squadron === q.card && !t.destroyed).length;
+                                  const isLatest = q.card === lastActivatedId && q.damage < 2;
+                                  return (
+                                    <button
+                                      key={q.card}
+                                      type="button"
+                                      className={`enemy-sq-pill ${oppSide} ${q.damage >= 2 ? 'destroyed' : ''} ${isLatest ? 'latest' : ''}`}
+                                      title="Click to jump to Opponent Squadron Roster"
+                                      onClick={() => document.getElementById('enemy-roster-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                                    >
+                                      {isLatest && <em className="sq-new-tag">LAST</em>}
+                                      #{q.card} {card(q.card).name}
+                                      <span>{q.damage >= 2 ? '✗' : `· ${alive} active`}</span>
+                                    </button>
+                                  );
+                                })}
+                                {unactivatedCount > 0 && (
+                                  <span className="enemy-sq-facedown">{unactivatedCount} face-down</span>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })()}
                       <div
                         className={`board official-board ${dragBoardEnabler ? 'enabler-drop-active' : ''}`}
                         onDragOver={e => {
@@ -2970,7 +3018,7 @@ export default function OfficialGame({
                     {/* 7. Opponent Squadron Roster */}
                     <section className="panel">
                       <div className="section-title">
-                        <h3>{other(viewer)} Squadron Roster</h3>
+                        <h3 id="enemy-roster-heading">{other(viewer)} Squadron Roster</h3>
                         <span className="muted">Unactivated enemy squadrons stay face-down until deployed</span>
                       </div>
                       <div className="cards">
@@ -2997,7 +3045,14 @@ export default function OfficialGame({
                                   : `Face-down squadron ${i + 1}`}
                               </h3>
                               <p>
-                                Damage {q.damage}/2 · {q.activated ? 'Activated' : 'Inactive'}
+                                Damage {q.damage}/2 ·{' '}
+                                {q.damage >= 2 ? (
+                                  <span className="enemy-status-tag dead">✗ DESTROYED</span>
+                                ) : q.activated ? (
+                                  <span className="enemy-status-tag active">▶ ACTIVATED</span>
+                                ) : (
+                                  'Inactive'
+                                )}
                               </p>
                               {q.activated && q.damage < 2 && (() => {
                                 const sqToks = s.tokens.filter(t => t.squadron === q.card && !t.destroyed);

@@ -660,3 +660,75 @@
   gap: .45rem;
   align-items: center;
 }
+
+/* Enemy Activated Squadrons Strip & Roster Status Tags */
+.enemy-activated-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  margin-bottom: .65rem;
+  padding: .42rem .65rem;
+  border-radius: 8px;
+  background: rgba(10, 19, 30, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.enemy-sq-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .2rem .55rem;
+  font-size: .74rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.enemy-sq-pill.PRC {
+  border-color: rgba(255, 154, 172, 0.45);
+  color: #ffd1d9;
+}
+.enemy-sq-pill.US {
+  border-color: rgba(110, 224, 209, 0.45);
+  color: #c7fff6;
+}
+.enemy-sq-pill.latest {
+  box-shadow: 0 0 0 1px rgba(232, 199, 130, 0.55);
+}
+.enemy-sq-pill.destroyed {
+  opacity: .55;
+  text-decoration: line-through;
+}
+.sq-new-tag {
+  font-style: normal;
+  font-size: .62rem;
+  font-weight: 800;
+  padding: .05rem .3rem;
+  border-radius: 4px;
+  background: rgba(232, 199, 130, 0.22);
+  color: #ffe7b3;
+}
+.enemy-sq-facedown {
+  font-size: .72rem;
+  color: #8ea1b8;
+  padding: .15rem .45rem;
+  border-radius: 999px;
+  border: 1px dashed rgba(255, 255, 255, 0.15);
+}
+.enemy-status-tag {
+  display: inline-block;
+  padding: .06rem .38rem;
+  border-radius: 4px;
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .03rem;
+}
+.enemy-status-tag.active {
+  background: rgba(110, 224, 209, 0.14);
+  border: 1px solid rgba(110, 224, 209, 0.4);
+  color: #b7fff3;
+}
+.enemy-status-tag.dead {
+  background: rgba(255, 107, 129, 0.16);
+  border: 1px solid rgba(255, 107, 129, 0.4);
+  color: #ffc2cc;
+}
