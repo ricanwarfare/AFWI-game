@@ -16,6 +16,7 @@ import { SetupWizard, SetupProgress } from './SetupWizard';
 import { CardArt, CardMagnifierProvider, CardPreviewChip, SquadBack, TokenArt } from './CardArt';
 import { ArtworkProvider, ArtworkManager } from './ArtworkLibrary';
 import { StrategyDecksView, buildLegalDeckFromPreset } from './StrategyDecks';
+import { ExecutionGuideView } from './ExecutionGuide';
 
 const KEY = 'afwi-sos-sourced-v2';
 const STRATEGY_ACCESS_KEY = 'afwi-strategy-unlocked';
@@ -1116,7 +1117,7 @@ export default function OfficialGame({
         Supplied AFWI cards and September 2026 SOS guide · All 68 enablers & declared-attack missile defense automated · Recreational tabletop only
       </div>
       <nav aria-label="Primary">
-        {['Play', 'Strategy decks', 'Card reference', 'Card artwork', 'COA & history', 'Rules status'].map(x => (
+        {['Play', 'Strategy decks', 'Execution guide', 'Card reference', 'Card artwork', 'COA & history', 'Rules status'].map(x => (
           <button key={x} onClick={() => V(x)} className={view === x ? 'active' : ''}>
             {x === 'Strategy decks' && !strategyUnlocked ? `🔒 ${x}` : x}
           </button>
@@ -3437,6 +3438,8 @@ export default function OfficialGame({
                 </ol>
               </section>
             )}
+
+            {view === 'Execution guide' && <ExecutionGuideView />}
 
             {view === 'Rules status' && (
               <section className="panel rules">

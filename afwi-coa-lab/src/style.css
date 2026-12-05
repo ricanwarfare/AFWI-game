@@ -732,3 +732,51 @@
   border: 1px solid rgba(255, 107, 129, 0.4);
   color: #ffc2cc;
 }
+
+/* AFWI Student Execution Guide Tab */
+.guide-toc-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin-top: .75rem;
+}
+.guide-toc-strip button {
+  font-size: .74rem;
+  padding: .24rem .55rem;
+}
+.guide-page-pill {
+  font-size: .74rem;
+  font-weight: 700;
+  padding: .16rem .55rem;
+  border-radius: 999px;
+  background: rgba(110, 224, 209, 0.12);
+  border: 1px solid rgba(110, 224, 209, 0.35);
+  color: #b7fff3;
+}
+.guide-section-body {
+  font-size: .9rem;
+  line-height: 1.55;
+}
+.guide-section-body h4 {
+  margin: .9rem 0 .4rem;
+  color: #e8c782;
+}
+.guide-section-body ul,
+.guide-section-body ol {
+  margin: .35rem 0 .65rem;
+  padding-left: 1.25rem;
+}
+.guide-section-body li {
+  margin-bottom: .35rem;
+}
+.guide-callout {
+  padding: .55rem .8rem;
+  border-radius: 8px;
+  background: rgba(232, 199, 130, 0.1);
+  border-left: 3px solid #e8c782;
+}
+.guide-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: .75rem;
+}
