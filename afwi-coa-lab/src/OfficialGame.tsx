@@ -122,26 +122,33 @@ function DiceValidationTray({
         <div className="d4-cluster" aria-label={`Rolled ${activeRoll.dice.join(' and ')} (${activeRoll.mode})`}>
           {activeRoll.dice.map((val, idx) => {
             const kept = activeRoll.kind === 'Initiative' || idx === keptIndex;
+            const dieSide: Side = activeRoll.kind === 'Initiative' ? (idx === 0 ? 'US' : 'PRC') : activeRoll.side;
             const shownVal = isRolling ? (rollFaces[idx] ?? ((idx % 4) + 1)) : val;
             return (
               <div
                 key={idx}
-                className={`d4-die ${isRolling ? 'rolling' : `${kept ? 'kept landed' : 'dropped landed'}`} ${activeRoll.side}`}
+                className={`d4-die ${isRolling ? 'rolling' : `${kept ? 'kept landed' : 'dropped landed'}`} ${dieSide}`}
               >
                 <span className="d4-shape" aria-hidden="true">▲</span>
                 <strong className="d4-num">{shownVal}</strong>
                 <small>
                   {isRolling
-                    ? 'Rolling…'
+                    ? activeRoll.kind === 'Initiative'
+                      ? idx === 0
+                        ? 'US D4…'
+                        : 'PRC D4…'
+                      : 'Rolling…'
                     : activeRoll.kind === 'Initiative'
                       ? idx === 0
                         ? 'US D4'
                         : 'PRC D4'
-                      : activeRoll.dice.length > 1
-                        ? kept
-                          ? 'Kept'
-                          : 'Dropped'
-                        : '1D4'}
+                      : activeRoll.kind === 'Cyber'
+                        ? `${activeRoll.side} Cyber`
+                        : activeRoll.dice.length > 1
+                          ? kept
+                            ? 'Kept'
+                            : 'Dropped'
+                          : `${activeRoll.side} D4`}
                 </small>
               </div>
             );
@@ -160,11 +167,17 @@ function DiceValidationTray({
               <span className="roll-verdict info">⏳ ROLLING D4…</span>
             ) : (
               <span className={`roll-verdict ${activeRoll.success === true ? 'pass' : activeRoll.success === false ? 'fail' : 'info'}`}>
-                {activeRoll.success === true
-                  ? `✓ ${activeRoll.kind === 'Acquire' ? 'ACQUIRED' : activeRoll.kind === 'Shoot' ? 'HIT' : 'SUCCESS'}`
-                  : activeRoll.success === false
-                    ? `✗ ${activeRoll.kind === 'Shoot' ? 'MISSED' : 'FAILED'}`
-                    : `◈ ${activeRoll.kind.toUpperCase()}`}
+                {activeRoll.kind === 'Initiative'
+                  ? `◈ INITIATIVE (${activeRoll.side} WON)`
+                  : activeRoll.kind === 'Cyber'
+                    ? activeRoll.success
+                      ? `✓ ${activeRoll.side} CYBER +1`
+                      : `✗ ${activeRoll.side} CYBER FAIL`
+                    : activeRoll.success === true
+                      ? `✓ ${activeRoll.kind === 'Acquire' ? 'ACQUIRED' : activeRoll.kind === 'Shoot' ? 'HIT' : 'SUCCESS'}`
+                      : activeRoll.success === false
+                        ? `✗ ${activeRoll.kind === 'Shoot' ? 'MISSED' : 'FAILED'}`
+                        : `◈ ${activeRoll.kind.toUpperCase()}`}
               </span>
             )}
             <strong className="dice-actor">{activeRoll.actor}</strong>
@@ -203,7 +216,9 @@ function DiceValidationTray({
               className={`dice-pill ${r.id === activeRoll.id ? 'active' : ''} ${r.success === true ? 'pass' : r.success === false ? 'fail' : 'info'}`}
               onClick={() => onInspect(r.id === recent[0].id ? '' : r.id)}
             >
-              {r.side} {r.kind} [{r.dice.join(',')}] {r.success === true ? '✓' : r.success === false ? '✗' : '◈'}
+              {r.kind === 'Initiative'
+                ? `Init: US[${r.dice[0]}] vs PRC[${r.dice[1]}] (${r.side})`
+                : `${r.side} ${r.kind} [${r.dice.join(',')}] ${r.success === true ? '✓' : r.success === false ? '✗' : '◈'}`}
             </button>
           ))}
         </div>
