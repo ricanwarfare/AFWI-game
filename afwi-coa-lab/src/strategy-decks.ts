@@ -277,7 +277,7 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
       'Since all 6 ATO 1 enablers are 1U, ATO 2 pivots from base bombardment into an EW + air/naval denial fortress (#90, #81, #85, #71, #67, #89) to protect your ATO 1 VP lead.',
     ato2Playbook: [
       'Squadron Backfill: If any ATO 1 brigade fell, add #60 J-10 or #64 JH-7 (relaunchable dual-role fighters).',
-      'Lock Down Turn 1: Play #90 Space-Based EW immediately so desperate US ATO 2 attacks roll at Disadvantage, and surge 4× extra fighters via #85 Shandong J-15.',
+      'Turn 1–2 Lock Down: Play #90 Space-Based EW on Turn 1 so desperate US ATO 2 attacks roll at Disadvantage, then surge 4× extra fighters via #85 Shandong J-15 on Turn 2.',
       'Punish US Pivots: Use #81 Offensive Cyber to delete US stealth/bombers, #71 Badger Surge for H-6K Advantage, #67 Reserves to regenerate a brigade, and #89 Sub Strike to sink US DDGs.',
     ],
     summary:
