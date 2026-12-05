@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { officialCards, units, automatedCards, type Side } from './official-data';
 import {
   officialInitial, prepareOfficial, initiativeRoll, chooseFirst, playIntel,
@@ -38,6 +38,48 @@ function DiceValidationTray({
   inspectedId: string;
   onInspect: (id: string) => void;
 }) {
+  const latest = rolls.length ? rolls[rolls.length - 1] : null;
+  const prevLatestIdRef = useRef<string | null>(latest?.id ?? null);
+  const [rollingId, setRollingId] = useState<string | null>(null);
+  const [rollFaces, setRollFaces] = useState<number[]>([]);
+
+  useEffect(() => {
+    const nextId = latest?.id ?? null;
+    if (!nextId || nextId === prevLatestIdRef.current) {
+      prevLatestIdRef.current = nextId;
+      return;
+    }
+    prevLatestIdRef.current = nextId;
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || !latest) return;
+
+    const diceCount = Math.max(1, latest.dice.length);
+    setRollingId(nextId);
+    setRollFaces(Array.from({ length: diceCount }, (_, i) => ((i + 1) % 4) + 1));
+
+    const tickId = setInterval(() => {
+      setRollFaces(prev =>
+        Array.from({ length: diceCount }, (_, i) => {
+          const cur = prev[i] ?? 1;
+          return ((cur + Math.floor(Math.random() * 3)) % 4) + 1;
+        }),
+      );
+    }, 75);
+
+    const doneId = setTimeout(() => {
+      clearInterval(tickId);
+      setRollingId(null);
+    }, 650);
+
+    return () => {
+      clearInterval(tickId);
+      clearTimeout(doneId);
+    };
+  }, [latest?.id]);
+
   if (!rolls.length) {
     return (
       <section className="panel dice-tray empty-dice-tray" aria-label="Dice and rule validation">
@@ -56,6 +98,7 @@ function DiceValidationTray({
 
   const recent = rolls.slice(-6).reverse();
   const activeRoll = recent.find(r => r.id === inspectedId) || recent[0];
+  const isRolling = rollingId === activeRoll.id;
   const keptIndex =
     activeRoll.dice.length > 1
       ? activeRoll.dice.findIndex(v => v === activeRoll.picked)
@@ -67,25 +110,31 @@ function DiceValidationTray({
         <div className="d4-cluster" aria-label={`Rolled ${activeRoll.dice.join(' and ')} (${activeRoll.mode})`}>
           {activeRoll.dice.map((val, idx) => {
             const kept = activeRoll.kind === 'Initiative' || idx === keptIndex;
+            const shownVal = isRolling ? (rollFaces[idx] ?? ((idx % 4) + 1)) : val;
             return (
-              <div key={idx} className={`d4-die ${kept ? 'kept' : 'dropped'} ${activeRoll.side}`}>
+              <div
+                key={idx}
+                className={`d4-die ${isRolling ? 'rolling' : `${kept ? 'kept landed' : 'dropped landed'}`} ${activeRoll.side}`}
+              >
                 <span className="d4-shape" aria-hidden="true">▲</span>
-                <strong className="d4-num">{val}</strong>
+                <strong className="d4-num">{shownVal}</strong>
                 <small>
-                  {activeRoll.kind === 'Initiative'
-                    ? idx === 0
-                      ? 'US D4'
-                      : 'PRC D4'
-                    : activeRoll.dice.length > 1
-                      ? kept
-                        ? 'Kept'
-                        : 'Dropped'
-                      : '1D4'}
+                  {isRolling
+                    ? 'Rolling…'
+                    : activeRoll.kind === 'Initiative'
+                      ? idx === 0
+                        ? 'US D4'
+                        : 'PRC D4'
+                      : activeRoll.dice.length > 1
+                        ? kept
+                          ? 'Kept'
+                          : 'Dropped'
+                        : '1D4'}
                 </small>
               </div>
             );
           })}
-          {activeRoll.bonus !== 0 && (
+          {!isRolling && activeRoll.bonus !== 0 && (
             <div className="d4-bonus">
               <strong>+{activeRoll.bonus}</strong>
               <small>Bonus</small>
@@ -95,21 +144,33 @@ function DiceValidationTray({
 
         <div className="dice-details">
           <div className="dice-header-row">
-            <span className={`roll-verdict ${activeRoll.success === true ? 'pass' : activeRoll.success === false ? 'fail' : 'info'}`}>
-              {activeRoll.success === true
-                ? `✓ ${activeRoll.kind === 'Acquire' ? 'ACQUIRED' : activeRoll.kind === 'Shoot' ? 'HIT' : 'SUCCESS'}`
-                : activeRoll.success === false
-                  ? `✗ ${activeRoll.kind === 'Shoot' ? 'MISSED' : 'FAILED'}`
-                  : `◈ ${activeRoll.kind.toUpperCase()}`}
-            </span>
+            {isRolling ? (
+              <span className="roll-verdict info">⏳ ROLLING D4…</span>
+            ) : (
+              <span className={`roll-verdict ${activeRoll.success === true ? 'pass' : activeRoll.success === false ? 'fail' : 'info'}`}>
+                {activeRoll.success === true
+                  ? `✓ ${activeRoll.kind === 'Acquire' ? 'ACQUIRED' : activeRoll.kind === 'Shoot' ? 'HIT' : 'SUCCESS'}`
+                  : activeRoll.success === false
+                    ? `✗ ${activeRoll.kind === 'Shoot' ? 'MISSED' : 'FAILED'}`
+                    : `◈ ${activeRoll.kind.toUpperCase()}`}
+              </span>
+            )}
             <strong className="dice-actor">{activeRoll.actor}</strong>
             {activeRoll.target && <span className="dice-target">→ {activeRoll.target}</span>}
             <span className="dice-mode-tag">{activeRoll.mode}</span>
           </div>
 
           <div className="dice-formula-row">
-            <code className="dice-formula">{activeRoll.comparison}</code>
-            <span className="dice-outcome-text">{activeRoll.outcome}</span>
+            {isRolling ? (
+              <span className="dice-outcome-text muted">
+                Rolling {activeRoll.dice.length}D4 ({activeRoll.mode})…
+              </span>
+            ) : (
+              <>
+                <code className="dice-formula">{activeRoll.comparison}</code>
+                <span className="dice-outcome-text">{activeRoll.outcome}</span>
+              </>
+            )}
           </div>
 
           <ul className="dice-checks" aria-label="Validated card requirements">

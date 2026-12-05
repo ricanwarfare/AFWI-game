@@ -518,3 +518,31 @@
 .spent-card {
   filter: grayscale(0.45);
 }
+
+/* D4 Roll Tumble & Land Animation */
+@media (prefers-reduced-motion: no-preference) {
+  .d4-die.rolling {
+    animation: d4-tumble 110ms infinite alternate ease-in-out;
+    border-color: #e8c782;
+    box-shadow: 0 0 16px rgba(232, 199, 130, 0.4);
+  }
+  .d4-die.rolling .d4-shape {
+    animation: d4-spin 160ms infinite linear;
+    color: #ffe7b3;
+  }
+  .d4-die.landed {
+    animation: d4-land 260ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  }
+  @keyframes d4-tumble {
+    0% { transform: translateY(-3px) rotate(-6deg) scale(1.04); }
+    100% { transform: translateY(2px) rotate(6deg) scale(0.97); }
+  }
+  @keyframes d4-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+  @keyframes d4-land {
+    0% { transform: scale(1.18); box-shadow: 0 0 22px rgba(110, 224, 209, 0.65); }
+    100% { transform: scale(1); }
+  }
+}
