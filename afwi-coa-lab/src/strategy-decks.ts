@@ -14,6 +14,8 @@ export type StrategyDeck = {
   enablers: number[];     // 6 primary ATO 1 enablers
   ato2Squadrons: number[]; // Priority reserve squadrons if any ATO 1 squadron is destroyed
   ato2Enablers: number[];  // Priority ATO 2 replacements after 1U cards are spent in ATO 1
+  ato2Summary: string;     // Overall ATO 2 transition & reserve strategy
+  ato2Playbook: string[];  // Step-by-step ATO 2 execution plan
   summary: string;
   initiativeTip: string;
   playbook: string[];
@@ -65,6 +67,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [38, 39, 11, 27, 28, 34],
     ato2Squadrons: [2, 10],
     ato2Enablers: [42, 24, 29, 35, 19, 36],
+    ato2Summary:
+      'After absorbing PRC’s 1U bombardment in ATO 1, pivot into full offensive pressure with DDG 115 + Tomahawk (#42), a second Cyber wipe (#24), and air dominance (#19).',
+    ato2Playbook: [
+      'Squadron Backfill: If PRC destroyed a squadron in ATO 1, bring in #2 B-52 (Standoff exploding D4) or #10 F-16C (4× dual-role fighters).',
+      'Enabler Transition: Swap spent #38/#39/#27/#28/#34 for #42 Tomahawk Strike (DDG 115 + base hit) and #24 Offensive Cyber (deletes surviving PRC stealth/ADA).',
+      'Defense & Finish: Use #36 ADA + #35 Space-Based EW to lock down any remaining PRC base attacks, while #19 Improved Munitions and #29 Decoy win final air trades.',
+    ],
     summary:
       '#1 US deck in the updated Monte Carlo study (99.2% field win rate, lowest VP conceded at 12.2) and specifically built to defeat PRC Rocket Force & SOF Saturation. Nullifies three separate PRC base/SOF strikes while locking down the electromagnetic spectrum.',
     initiativeTip:
@@ -92,6 +101,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [27, 28, 34, 24, 29, 42],
     ato2Squadrons: [2, 10],
     ato2Enablers: [39, 19, 41, 38, 14, 23],
+    ato2Summary:
+      'Having spent your EW and Cyber wipes in ATO 1, ATO 2 shifts to Airbase preservation (#39/#38) and precision cleanup (#19 Improved Munitions + #41 HIMARS + #14 SOF Recon).',
+    ato2Playbook: [
+      'Squadron Backfill: Deploy #10 F-16C or #2 B-52 to replace any squadron lost in ATO 1.',
+      'Protect Your Lead: Slot #39 Resilient Bases and #38 Red Horse Squadron to stop PRC desperate ATO 2 base/SOF comebacks.',
+      'Close Out VP: Pair #19 Improved Munitions (Advantage air-to-air) with #41 HIMARS (Airbase VP boxes) and #14 SOF Recon (mass-acquire + chance for +1 Cyber).',
+    ],
     summary:
       'Highest-scoring US offense (45.5 avg VP). Places all US attacks at Advantage (#28) and all PRC attacks at Disadvantage (#27) for the entire ATO, while #34 and #24 remove up to 3× Cyber Rate PRC tokens without needing acquisition rolls.',
     initiativeTip:
@@ -119,6 +135,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [37, 42, 43, 44, 27, 28],
     ato2Squadrons: [2, 6],
     ato2Enablers: [34, 29, 39, 36, 19],
+    ato2Summary:
+      '#43 Submarine Strike (MU) returns automatically for ATO 2; combine it with #34 Joint Offensive Cyber and #36 ADA to seal the board.',
+    ato2Playbook: [
+      'Squadron Backfill: Replace any lost squadron with #2 B-52 (Standoff) or #6 F-15C (4× 2+ air-superiority fighters).',
+      'Retained Anchor: Keep #43 Submarine Strike (MU) in hand to sink any PRC ATO 2 carrier/cruiser surge (#86/#87) or cancel #89.',
+      'ATO 2 Surge: Bring in #34 Joint Offensive Cyber (mass token removal), #36 Land-Based ADA (Base WEZ), #39 Resilient Bases, and #29 Decoy.',
+    ],
     summary:
       'Deploys both US Arleigh Burke destroyers (DDG 81 + DDG 115) into mid-board Bands 2–3 to project overlapping Range-3 Missile Defense, +1 sensor acquisition, 8 naval air salvos, and exploding surface strikes while #43 and #44 erase PRC naval vessels.',
     initiativeTip:
@@ -146,6 +169,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [22, 15, 14, 23, 34, 18],
     ato2Squadrons: [7, 6],
     ato2Enablers: [27, 28, 24, 39],
+    ato2Summary:
+      'All three Multi-Use Cyber cards (#22, #23, plus #15 if unspent) return for ATO 2, letting you close Cyber 3 → 4 immediately or dominate air combat with #27/#28.',
+    ato2Playbook: [
+      'Squadron Backfill: Add #7 B-52 or #6 F-15C if any ATO 1 squadron fell.',
+      'Immediate Cyber 4 Check: Fire reusable #22 Cyber Infiltration (MU) on Turn 1 of ATO 2 — at Cyber 3, rolling a 4 wins the Campaign on the spot.',
+      'Attrition Fallback: If Cyber stalls, #27 Defensive EW + #28 Offensive EW + #24 Offensive Cyber + #39 Resilient Bases close out on VP.',
+    ],
     summary:
       'Achieves instant Cyber Rate 4 campaign victories over 5× more often than standard decks (12.5%), and even when Cyber caps at 3, cashes out with a 6-token #34 Joint Offensive Cyber board wipe.',
     initiativeTip:
@@ -173,6 +203,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [41, 42, 13, 28, 29, 32],
     ato2Squadrons: [9, 10],
     ato2Enablers: [27, 38, 39, 34, 19],
+    ato2Summary:
+      'Even if one B-52 squadron was destroyed or went Winchester in ATO 1, swap in #9 F-15E / #10 F-16C and pivot to #27 Defensive EW + #34 Joint Offensive Cyber + #38/#39.',
+    ato2Playbook: [
+      'Squadron Backfill: Bring in #9 F-15E and #10 F-16C (both 4× relaunchable multi-role fighters with 2+ surface capability).',
+      'Protect Surviving Bombers: Play #27 Defensive EW and #38/#39 to keep your Standoff bombers and Airbase intact.',
+      'Finish on VP: Unleash #34 Joint Offensive Cyber and #19 Improved Munitions to sweep PRC defenders.',
+    ],
     summary:
       'Fields both US B-52 Bomb Squadrons (#2 & #7) from Standoff alongside #41 HIMARS, #42 Tomahawk Strike, and #13 Forward Observers. Because bombers cannot relaunch once Winchester, #13 Forward Observers is essential to guarantee a clean no-Winchester hit!',
     initiativeTip:
@@ -200,6 +237,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [19, 28, 27, 31, 12, 30],
     ato2Squadrons: [9, 4],
     ato2Enablers: [34, 24, 29, 39, 17],
+    ato2Summary:
+      '#31 Space Reconnaissance (MU) returns automatically for ATO 2; pair it with #34/#24 Offensive Cyber wipes and #17 Quick-Turn Mobility recovery.',
+    ato2Playbook: [
+      'Squadron Backfill: Bring in #9 F-15E (dual-role) or #4 AEW (+2 sensor bonus, 2× acquire attempts).',
+      'Retained ISR: #31 Space Reconnaissance (MU) flips PRC’s fresh ATO 2 brigades immediately.',
+      'Cyber & Recovery: Add #34 Joint Offensive Cyber + #24 Offensive Cyber to erase PRC ADA/fighters, #39 Resilient Bases, and #17 Quick-Turn Mobility.',
+    ],
     summary:
       'Built around the updated Monte Carlo’s top-ranked fighter squadrons (#8 F-35A at 64.8% WR, #5 F-22, #10 F-16C, #6 F-15C) with zero bombers — every airframe is a fighter that can relaunch when Winchester and trades at overwhelming Advantage.',
     initiativeTip:
@@ -229,6 +273,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [75, 76, 78, 95, 96, 65],
     ato2Squadrons: [60, 64],
     ato2Enablers: [90, 81, 85, 71, 67, 89],
+    ato2Summary:
+      'Since all 6 ATO 1 enablers are 1U, ATO 2 pivots from base bombardment into an EW + air/naval denial fortress (#90, #81, #85, #71, #67, #89) to protect your ATO 1 VP lead.',
+    ato2Playbook: [
+      'Squadron Backfill: If any ATO 1 brigade fell, add #60 J-10 or #64 JH-7 (relaunchable dual-role fighters).',
+      'Lock Down Turn 1: Play #90 Space-Based EW immediately so desperate US ATO 2 attacks roll at Disadvantage, and surge 4× extra fighters via #85 Shandong J-15.',
+      'Punish US Pivots: Use #81 Offensive Cyber to delete US stealth/bombers, #71 Badger Surge for H-6K Advantage, #67 Reserves to regenerate a brigade, and #89 Sub Strike to sink US DDGs.',
+    ],
     summary:
       '#1 PRC tournament deck (88.3% vs the US field — more than double PRC’s 43.4% random baseline!). Rains five missile/SOF strikes onto US squadrons on the runway while #65 A2/AD cancels US Red Horse / Resilient Bases.',
     initiativeTip:
@@ -256,6 +307,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [90, 81, 75, 78, 96, 92],
     ato2Squadrons: [63, 56],
     ato2Enablers: [85, 95, 76, 67, 89, 91],
+    ato2Summary:
+      'Reloads with #85 Shandong J-15s, fresh base strikes (#95 Sea Dragons + #76 LACM), #67 Reserves, and #89 Sub Strike — plus #91 if you want to recycle a PLASSF card.',
+    ato2Playbook: [
+      'Squadron Backfill: Add #63 J-16 (dual-role) or #56 Mid-Range ADA if #59 was destroyed.',
+      'ATO 2 Air Surge: Deploy #85 Shandong J-15 Squadron (4× extra fighters) alongside #67 Reserves to outlast US fighter attrition.',
+      'Close Out Base Damage: Fire #95 Sea Dragons Strike (unblockable SOF) and #76 LACM at any remaining US Airbase/Squadron boxes.',
+    ],
     summary:
       'Combines #90 Space-Based EW (all US attacks at Disadvantage all ATO) + #59 Long-Range ADA + #92 Counter Space with #81 Offensive Cyber to delete US stealth aircraft without needing acquisition.',
     initiativeTip:
@@ -283,6 +341,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [85, 67, 74, 69, 90, 81],
     ato2Squadrons: [64, 61],
     ato2Enablers: [75, 78, 76, 89, 95],
+    ato2Summary:
+      'After burning your fighter-surge enablers in ATO 1, ATO 2 pivots into unstoppable missile & SOF finishers (#78 Hypersonic, #95 Sea Dragons, #75 Ballistic, #76 LACM) plus #89.',
+    ato2Playbook: [
+      'Squadron Backfill: Bring in #64 JH-7 or #61 H-6K Standoff bomber to replace any destroyed ATO 1 brigade.',
+      'ATO 2 Bombardment Pivot: Fire #78 Hypersonic Missile and #95 Sea Dragons Strike (both unblockable) plus #75/#76 to finish off weakened US squadrons.',
+      'Naval Coverage: Hold #89 Diesel-Submarine Strike to auto-kill any US DDG deployed in ATO 2.',
+    ],
     summary:
       'Built directly from the updated Monte Carlo’s top PRC cards (#59 Long-Range ADA, #60 J-10, #63 J-16, #62 J-20B, plus #85 Shandong J-15 — the #1 PRC enabler at 50.8% WR!). Floods the sky with 16 relaunchable fighters under #90 Space-Based EW.',
     initiativeTip:
@@ -310,6 +375,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [80, 97, 82, 81, 98, 91],
     ato2Squadrons: [60, 58],
     ato2Enablers: [90, 83, 75, 78],
+    ato2Summary:
+      '#80, #97, #82 (all MU) AND your #91-reconstituted #81 Offensive Cyber all return together for ATO 2, backed by #90 Space-Based EW and #78 Hypersonic.',
+    ato2Playbook: [
+      'Squadron Backfill: Add #60 J-10 or #58 AEW Regiment if a brigade fell in ATO 1.',
+      'Cyber 4 Push: Immediately fire reusable #80 Cyber Infiltration (MU) + #97 SOF Cyber (MU) to threaten an instant Cyber-4 win in ATO 2.',
+      'Reconstituted Punch: Replay #81 Offensive Cyber (returned via #91 in ATO 1!) alongside #90 Space-Based EW and #78 Hypersonic Missile.',
+    ],
     summary:
       'PRC’s premier Cyber-victory engine (8.3% instant Cyber-4 campaign wins). Combines two reusable Multi-Use cyber climbers (#80 & #97) with #82 cyber cancel/degrade and #91 Constellation Reconstitution to replay #81 Offensive Cyber across both ATOs.',
     initiativeTip:
@@ -337,6 +409,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [85, 86, 89, 77, 90, 75],
     ato2Squadrons: [60, 58],
     ato2Enablers: [78, 67, 74, 87, 69, 79],
+    ato2Summary:
+      'Brings in the second warship #87 Nanning #162, #78 Hypersonic Missile, and Range-4 #74 Munitions Upgrade + #67 Reserves to maintain sea and air control.',
+    ato2Playbook: [
+      'Squadron Backfill: Swap in #60 J-10 or #58 AEW Regiment if needed.',
+      'Second Naval Anchor: Deploy #87 Nanning #162 into Band 3–4 (fresh Range-3 MD + 4 air salvos) and upgrade your fighters to Range 4 with #74 Munitions Upgrade.',
+      'Finish Strong: Pair #78 Hypersonic (unblockable) + #79 Decoy Warheads + #67 Reserves + #69 Elite Pilots.',
+    ],
     summary:
       'Deploys 4× extra carrier J-15 fighters (#85) and the cruiser Dalian #105 (#86) directly into forward bands while #77 DF-21D and #89 Diesel-Submarine Strike instantly sink US destroyers for 3 VP apiece.',
     initiativeTip:
@@ -364,6 +443,13 @@ export const STRATEGY_DECKS: StrategyDeck[] = [
     enablers: [70, 94, 74, 69, 67, 85],
     ato2Squadrons: [60, 64],
     ato2Enablers: [72, 73, 90, 79, 81],
+    ato2Summary:
+      '#94 Space Reconnaissance (MU) returns automatically for ATO 2; combine it with #90 Space-Based EW, #81 Offensive Cyber, and #72/#73 to finish stealth cleanup.',
+    ato2Playbook: [
+      'Squadron Backfill: Add #60 J-10 or #64 JH-7 to replace any lost ATO 1 unit.',
+      'Retained Recon: Fire #94 Space Reconnaissance (MU) + #73 SOF Recon + #72 Special Mission Aircraft to keep every US fighter revealed.',
+      'Spectrum Shift: Lock US at Disadvantage with #90 Space-Based EW, cancel US Missile Defense with #79 Decoy Warheads, and delete survivors with #81 Offensive Cyber.',
+    ],
     summary:
       'Pure air-combat superiority doctrine built to crack US AV-4 stealth (#5 F-22 & #8 F-35A). Uses #70 Ground-Based Radar, #94 Space Recon (MU), and #58 AEW (+2 acquire bonus) to flip every US fighter face-up, then snipes them from 4 bands away with #74 Munitions Upgrade.',
     initiativeTip:

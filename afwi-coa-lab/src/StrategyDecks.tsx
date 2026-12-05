@@ -240,13 +240,11 @@ export function StrategyDecksView({
           })}
         </div>
 
-        {/* ATO 2 Reserve & Replacement Strip */}
+        {/* ATO 2 Reserve & Replacement Strip + Strategy */}
         <div className="mas-subbox" style={{ marginTop: '.6rem' }}>
-          <h4 style={{ marginBottom: '.45rem' }}>ATO 2 Reserve & Replacement Pool</h4>
-          <p className="muted" style={{ margin: '0 0 .65rem' }}>
-            Single-use (<code>1U</code>) enablers spent in ATO 1 and any destroyed squadrons (`2/2` damage) are unavailable in ATO 2. Swap in these priority reserves during ATO 2 Setup (auto-selected when loading this preset in ATO 2):
-          </p>
-          <div className="intel-strip" style={{ gap: '.5rem' }}>
+          <h4 style={{ marginBottom: '.4rem' }}>ATO 2 Reserve & Replacement Strategy</h4>
+          <p style={{ margin: '0 0 .55rem', fontSize: '.88rem' }}>{activeDeck.ato2Summary}</p>
+          <div className="intel-strip" style={{ gap: '.5rem', marginBottom: '.65rem' }}>
             <strong style={{ fontSize: '.8rem' }}>Squadron Reserves:</strong>
             {activeDeck.ato2Squadrons.map(id => (
               <CardPreviewChip key={id} card={card(id)} />
@@ -256,6 +254,11 @@ export function StrategyDecksView({
               <CardPreviewChip key={id} card={card(id)} />
             ))}
           </div>
+          <ol className="strategy-steps-list">
+            {activeDeck.ato2Playbook.map((step, i) => (
+              <li key={i}>{step}</li>
+            ))}
+          </ol>
         </div>
       </section>
 
@@ -296,6 +299,16 @@ export function StrategyDecksView({
                 ))}
               </ol>
               <div className="strategy-guide-meta">
+                <p><b>ATO 2 Reserve Strategy:</b> {d.ato2Summary}</p>
+                <div className="intel-strip" style={{ margin: '.2rem 0' }}>
+                  <strong style={{ fontSize: '.72rem' }}>ATO 2 Reserves:</strong>
+                  {[...d.ato2Squadrons, ...d.ato2Enablers].map(id => <CardPreviewChip key={id} card={card(id)} />)}
+                </div>
+                <ol className="strategy-steps-list" style={{ marginTop: '.2rem' }}>
+                  {d.ato2Playbook.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ol>
                 <p><b>Initiative:</b> {d.initiativeTip}</p>
                 <p><b className="valid">Best vs:</b> {d.bestAgainst} · <b className="validation">Watch out:</b> {d.watchOutFor}</p>
               </div>
