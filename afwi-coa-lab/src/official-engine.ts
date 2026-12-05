@@ -106,11 +106,14 @@ export type PendingCardCancel = {
 
 export type InfantryMarker = { location: 'base' | 'contingency'; damage: number };
 
+export type CpuDifficulty = 'easy' | 'medium' | 'hard';
+
 export type OfficialState = {
   version: 2;
   human: Side;
   cpu: boolean;
   watch?: boolean;
+  cpuDifficulty?: CpuDifficulty;
   cpuDeckId?: Partial<Record<Side, string>>;
   paused: boolean;
   mode: 'Practice' | 'Competition';
@@ -272,10 +275,18 @@ export function assignCpuStrategyDecks(
   const n = structuredClone(s);
   const cpuSides: Side[] = n.watch ? ['US', 'PRC'] : n.cpu ? [other(n.human)] : [];
   if (!cpuSides.length) return n;
+  const diff: CpuDifficulty = n.cpuDifficulty || 'hard';
   n.cpuDeckId = { ...(n.cpuDeckId || {}) };
   for (const side of cpuSides) {
-    const sTier = STRATEGY_DECKS.filter(d => d.side === side && d.tier === 'S-Tier');
-    const pool = sTier.length ? sTier : STRATEGY_DECKS.filter(d => d.side === side);
+    const allSide = STRATEGY_DECKS.filter(d => d.side === side);
+    const sTier = allSide.filter(d => d.tier === 'S-Tier');
+    const aTier = allSide.filter(d => d.tier === 'A-Tier');
+    const pool =
+      diff === 'hard'
+        ? sTier.length ? sTier : allSide
+        : diff === 'easy'
+          ? aTier.length ? aTier : allSide
+          : allSide;
     const chosen = pool[Math.floor(random() * pool.length) % pool.length];
     if (chosen) {
       n.cpuDeckId[side] = chosen.id;
@@ -290,12 +301,14 @@ export function officialInitial(
   cpu = true,
   mode: 'Practice' | 'Competition' = 'Practice',
   watch = false,
+  cpuDifficulty: CpuDifficulty = 'hard',
 ): OfficialState {
   return {
     version: 2,
     human,
     cpu,
     watch,
+    cpuDifficulty,
     paused: false,
     mode,
     phase: 'setup',
@@ -1167,6 +1180,7 @@ function openSiteDamage(
 }
 
 function allocateCpuSiteDamage(n: OfficialState) {
+  const diff: CpuDifficulty = n.cpuDifficulty || 'hard';
   while (n.pending && n.pending.amount > 0) {
     const p = n.pending;
     const infAtLoc = n.infantry.find(inf => p.side === 'US' && inf.location === p.location && inf.damage < 2);
@@ -1177,6 +1191,8 @@ function allocateCpuSiteDamage(n: OfficialState) {
       if (p.location === 'base' && n.baseDamage[p.side] < 3) chosen = 'base';
     } else if (sofShielded) {
       chosen = 'infantry';
+    } else if (diff === 'easy' && p.location === 'base' && n.baseDamage[p.side] < 3) {
+      chosen = 'base';
     } else {
       const sqs = n.squadrons
         .filter(
@@ -2643,6 +2659,12 @@ function chooseCpuEnabler(n: OfficialState, side: Side): { id: number; opts: Ena
 
   if (!scored.length) return null;
   scored.sort((a, b) => b.score - a.score);
+  const diff: CpuDifficulty = n.cpuDifficulty || 'hard';
+  if (diff === 'easy' && scored.length > 1) {
+    // Easy CPU picks a lower-priority enabler rather than optimal sequencing
+    const pick = scored[scored.length - 1];
+    return { id: pick.id, opts: pick.opts };
+  }
   return { id: scored[0].id, opts: scored[0].opts };
 }
 
@@ -2651,11 +2673,13 @@ export function officialCPU(s: OfficialState, random?: () => number): OfficialSt
   let n = structuredClone(s);
   const side = n.active,
     enemy = other(side);
+  const diff: CpuDifficulty = n.cpuDifficulty || 'hard';
   const own = () => n.tokens.filter(t => available(n, t)),
     enemies = () => n.tokens.filter(t => t.side !== side && !t.destroyed && (t.place !== 'base' || spec(t).kind === 'ground'));
 
   if (!n.use.enabler) {
-    const pick = chooseCpuEnabler(n, side);
+    const shouldPlayEnabler = diff !== 'easy' || (random ? random() : Math.random()) < 0.55;
+    const pick = shouldPlayEnabler ? chooseCpuEnabler(n, side) : null;
     if (pick) {
       try {
         n = playEnabler(n, pick.id, pick.opts, random);
@@ -2671,6 +2695,7 @@ export function officialCPU(s: OfficialState, random?: () => number): OfficialSt
     return !!u && u.kind === 'air' && !u.air && !!u.surface && u.surface.range >= 5;
   };
   const scoreSqActivation = (sqCard: number) => {
+    if (diff === 'easy') return 0;
     const u = units.find(item => item.id === card(sqCard).unit);
     if (!u) return 0;
     if (u.kind === 'ground') return 95; // ADA first for Missile Defense umbrella
@@ -2680,19 +2705,21 @@ export function officialCPU(s: OfficialState, random?: () => number): OfficialSt
     return 65;
   };
 
-  // Check if we already have an immediate high-value shot on the board before activating another squadron
-  const hasImmediateShot = own().some(t => {
-    const armed = (spec(t).air && t.airAmmo > 0) || (spec(t).surface && t.surfaceAmmo > 0);
-    if (!armed) return false;
-    return enemies().some(e => e.acquired && !actionError(n, { kind: 'shoot', token: t.id, target: e.id, weapon: spec(e).kind === 'air' ? 'air' : 'surface' }));
-  });
+  // Hard CPU checks for immediate high-value shots before activating another squadron
+  const hasImmediateShot =
+    diff === 'hard' &&
+    own().some(t => {
+      const armed = (spec(t).air && t.airAmmo > 0) || (spec(t).surface && t.surfaceAmmo > 0);
+      if (!armed) return false;
+      return enemies().some(e => e.acquired && !actionError(n, { kind: 'shoot', token: t.id, target: e.id, weapon: spec(e).kind === 'air' ? 'air' : 'surface' }));
+    });
 
   if (!hasImmediateShot) {
     const readySquads = n.squadrons
       .filter(q => q.side === side && !q.activated && q.damage < 2)
       .sort((a, b) => scoreSqActivation(b.card) - scoreSqActivation(a.card));
     for (const q of readySquads) {
-      const useStandoff = isStandoffBomber(q.card) && !activationError(n, q.card, standoffBand, true);
+      const useStandoff = diff !== 'easy' && isStandoffBomber(q.card) && !activationError(n, q.card, standoffBand, true);
       const deployBand = useStandoff ? standoffBand : homeBand;
       if (!activationError(n, q.card, deployBand, useStandoff)) {
         n = activate(n, q.card, deployBand, useStandoff, false, random);
@@ -2911,6 +2938,7 @@ export function parseOfficial(raw: string): OfficialState {
     if (s.decksByATO === undefined) s.decksByATO = {};
     if (s.scoreAdjustments === undefined) s.scoreAdjustments = { US: 0, PRC: 0 };
     if (s.watch === undefined) s.watch = false;
+    if (s.cpuDifficulty === undefined) s.cpuDifficulty = 'hard';
     if (s.pendingAcquire === undefined) s.pendingAcquire = null;
     if (s.rolls === undefined) s.rolls = [];
     if (s.discarded === undefined) s.discarded = [];

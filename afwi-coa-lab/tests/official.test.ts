@@ -411,3 +411,18 @@ test('CPU automatically selects base or squadron targets when attacking human wi
   assert.equal(totalUsDmg, 3);
   assert.ok(s.squadrons.some(q => q.side === 'US' && q.damage === 2));
 });
+
+test('CPU difficulty supports easy, medium, and hard and round-trips through parseOfficial', () => {
+  for (const diff of ['easy', 'medium', 'hard'] as const) {
+    let s = assignCpuStrategyDecks(officialInitial('US', true, 'Practice', false, diff), () => 0);
+    assert.equal(s.cpuDifficulty, diff);
+    assert.deepEqual(parseOfficial(JSON.stringify(s)), s);
+    s = prepareOfficial(s);
+    s.phase = 'play';
+    s.active = 'PRC';
+    s.clock.atoDeadline = Date.now() + 100000;
+    s.clock.turnDeadline = Date.now() + 100000;
+    const next = officialCPU(s, four);
+    assert.ok(next.tokens.some(t => t.side === 'PRC') || hasBlockingWindow(next));
+  }
+});

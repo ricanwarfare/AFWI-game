@@ -1147,9 +1147,9 @@ export default function OfficialGame({
                 <p className="eyebrow">
                   ATTRITION / STANDARD ·{' '}
                   {s.watch
-                    ? `WATCH AGENTS · US CPU vs PRC CPU (Active: ${s.active})`
+                    ? `WATCH AGENTS (${(s.cpuDifficulty || 'hard').toUpperCase()}) · US CPU vs PRC CPU (Active: ${s.active})`
                     : s.cpu
-                      ? `YOU: ${s.human} / CPU: ${other(s.human)}`
+                      ? `YOU: ${s.human} / CPU (${(s.cpuDifficulty || 'hard').toUpperCase()}): ${other(s.human)}`
                       : 'LOCAL PASS & PLAY'}
                 </p>
                 <h2>

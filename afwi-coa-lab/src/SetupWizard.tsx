@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { automatedCards, officialCards, units, type OfficialCard, type Side } from './official-data';
-import { assignCpuStrategyDecks, card, deckErrors, other, type OfficialState } from './official-engine';
+import { assignCpuStrategyDecks, card, deckErrors, other, type CpuDifficulty, type OfficialState } from './official-engine';
 import { CardArt } from './CardArt';
 import { STRATEGY_DECKS } from './strategy-decks';
 import { buildLegalDeckFromPreset } from './StrategyDecks';
@@ -96,6 +96,18 @@ export function SetupWizard({ state, edit, prepare, onOpenStrategyDecks, strateg
         <label>Session timing<select value={state.mode} onChange={e => edit(draft => { draft.mode = e.target.value as OfficialState['mode']; })}>
           <option>Practice</option><option>Competition</option>
         </select></label>
+        {state.cpu && (
+          <label>CPU difficulty<select value={state.cpuDifficulty || 'hard'} onChange={e => edit(draft => {
+            draft.cpuDifficulty = e.target.value as CpuDifficulty;
+            const updated = assignCpuStrategyDecks(draft);
+            draft.decks = updated.decks;
+            draft.cpuDeckId = updated.cpuDeckId;
+          })}>
+            <option value="easy">Easy</option>
+            <option value="medium">Medium</option>
+            <option value="hard">Hard</option>
+          </select></label>
+        )}
       </div>
     );
   } else if (step < 3) {
