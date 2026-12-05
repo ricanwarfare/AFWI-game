@@ -18,6 +18,17 @@ import { ArtworkProvider, ArtworkManager } from './ArtworkLibrary';
 import { StrategyDecksView, buildLegalDeckFromPreset } from './StrategyDecks';
 
 const KEY = 'afwi-sos-sourced-v2';
+const STRATEGY_ACCESS_KEY = 'afwi-strategy-unlocked';
+const STRATEGY_ACCESS_HASH = '72df44820850f1e1c004626ed9dd0dd40c2e626671b4a945d1d66952d512c714';
+
+async function verifyStrategyCode(code: string): Promise<boolean> {
+  const bytes = new TextEncoder().encode(`afwi-coa-lab:${code.trim()}`);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const hex = Array.from(new Uint8Array(digest))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+  return hex === STRATEGY_ACCESS_HASH;
+}
 
 type DragItem =
   | { type: 'token'; tokenId: string }
@@ -384,6 +395,15 @@ export default function OfficialGame({
   const [logCollapsed, setLogCollapsed] = useState(false);
   const [watchSpeed, setWatchSpeed] = useState<'slow' | 'normal' | 'fast'>('normal');
   const [aiCopied, setAiCopied] = useState(false);
+  const [strategyUnlocked, setStrategyUnlocked] = useState(() => {
+    try {
+      return sessionStorage.getItem(STRATEGY_ACCESS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [strategyCodeInput, setStrategyCodeInput] = useState('');
+  const [strategyCodeError, setStrategyCodeError] = useState('');
 
   const responderSide: Side = s.pendingCardCancel
     ? s.pendingCardCancel.cancellerSide
@@ -1034,7 +1054,7 @@ export default function OfficialGame({
       <nav aria-label="Primary">
         {['Play', 'Strategy decks', 'Card reference', 'Card artwork', 'COA & history', 'Rules status'].map(x => (
           <button key={x} onClick={() => V(x)} className={view === x ? 'active' : ''}>
-            {x}
+            {x === 'Strategy decks' && !strategyUnlocked ? `🔒 ${x}` : x}
           </button>
         ))}
       </nav>
@@ -1146,6 +1166,7 @@ export default function OfficialGame({
                     state={s}
                     edit={edit}
                     onOpenStrategyDecks={() => V('Strategy decks')}
+                    strategyUnlocked={strategyUnlocked}
                     prepare={() => {
                       Bid([]);
                       OtherBid([]);
@@ -2963,8 +2984,78 @@ export default function OfficialGame({
               </>
             )}
 
-            {view === 'Strategy decks' && (
-              <StrategyDecksView
+            {view === 'Strategy decks' && !strategyUnlocked && (
+              <section className="panel strategy-gate" aria-labelledby="strategy-gate-heading">
+                <p className="eyebrow">AUTHORIZED ACCESS ONLY</p>
+                <h2 id="strategy-gate-heading">🔒 Strategy Decks Locked</h2>
+                <p className="muted" style={{ maxWidth: '56ch' }}>
+                  Enter the instructor/authorized access code to view pre-made COA strategy decks, playbooks, and quick-load presets.
+                </p>
+                <form
+                  className="strategy-gate-form"
+                  onSubmit={async e => {
+                    e.preventDefault();
+                    const ok = await verifyStrategyCode(strategyCodeInput);
+                    if (ok) {
+                      setStrategyUnlocked(true);
+                      setStrategyCodeInput('');
+                      setStrategyCodeError('');
+                      try {
+                        sessionStorage.setItem(STRATEGY_ACCESS_KEY, '1');
+                      } catch {
+                        // Ignore storage failures
+                      }
+                    } else {
+                      setStrategyCodeError('Invalid access code.');
+                    }
+                  }}
+                >
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    placeholder="Enter access code"
+                    aria-label="Strategy decks access code"
+                    value={strategyCodeInput}
+                    onChange={e => {
+                      setStrategyCodeInput(e.target.value);
+                      if (strategyCodeError) setStrategyCodeError('');
+                    }}
+                  />
+                  <button type="submit" className="primary">
+                    Unlock Strategy Decks
+                  </button>
+                  <button type="button" onClick={() => V('Play')}>
+                    Back to Play
+                  </button>
+                </form>
+                {strategyCodeError && (
+                  <p className="validation" role="alert" style={{ marginTop: '.6rem', marginBottom: 0 }}>
+                    {strategyCodeError}
+                  </p>
+                )}
+              </section>
+            )}
+
+            {view === 'Strategy decks' && strategyUnlocked && (
+              <>
+                <div className="strategy-lock-bar">
+                  <span className="muted">Strategy Decks unlocked for this session.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStrategyUnlocked(false);
+                      try {
+                        sessionStorage.removeItem(STRATEGY_ACCESS_KEY);
+                      } catch {
+                        // Ignore storage failures
+                      }
+                    }}
+                  >
+                    🔒 Lock Strategy Decks
+                  </button>
+                </div>
+                <StrategyDecksView
                 state={s}
                 onApplyDeck={(preset, asOpponent) => {
                   edit(n => {
@@ -3003,6 +3094,7 @@ export default function OfficialGame({
                   );
                 }}
               />
+              </>
             )}
 
             {view === 'Card artwork' && <ArtworkManager />}

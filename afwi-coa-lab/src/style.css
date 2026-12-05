@@ -546,3 +546,32 @@
     100% { transform: scale(1); }
   }
 }
+
+/* Strategy Decks Access Gate */
+.strategy-gate {
+  max-width: 560px;
+  margin: 1.5rem auto;
+  padding: 1.4rem;
+}
+.strategy-gate-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  align-items: center;
+  margin-top: .8rem;
+}
+.strategy-gate-form input {
+  width: 180px;
+}
+.strategy-lock-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: .65rem;
+  padding: .4rem .75rem;
+  border-radius: 8px;
+  background: rgba(12, 22, 34, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: .82rem;
+}
