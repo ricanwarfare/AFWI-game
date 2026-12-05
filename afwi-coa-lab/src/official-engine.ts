@@ -951,8 +951,8 @@ function resolveTokenShotRoll(
     site ? `Site target (${sq ? sq.location : 'airbase'}) ✓` : 'Target Acquired face-up ✓',
   ];
 
-  // #13 Forward Observers auto-hit on US surface strike
-  const hasForwardObs = pa.autoHit || (t.side === 'US' && weapon === 'surface' && n.effects.includes(13));
+  // #13 Forward Observers auto-hit on US air-to-surface strike
+  const hasForwardObs = pa.autoHit || (t.side === 'US' && weapon === 'surface' && u.kind === 'air' && n.effects.includes(13));
   if (hasForwardObs) {
     n.effects = n.effects.filter(id => id !== 13);
     let explodingDmg = 1;
@@ -1294,10 +1294,18 @@ export function resolvePendingAttack(
   const pa = n.pendingAttack;
   if (!pa) return n;
 
-  if (decision.forwardObservers && pa.attackerSide === 'US' && pa.weapon === 'surface' && cardAvailableInHand(n, 'US', 13)) {
+  const atkTokForObs = pa.token ? n.tokens.find(x => x.id === pa.token) : undefined;
+  if (
+    decision.forwardObservers &&
+    pa.attackerSide === 'US' &&
+    pa.weapon === 'surface' &&
+    atkTokForObs &&
+    spec(atkTokForObs).kind === 'air' &&
+    cardAvailableInHand(n, 'US', 13)
+  ) {
     markCardUsed(n, 13);
     pa.autoHit = true;
-    log(n, 'US played #13 Forward Observers: declared surface strike automatically hits!');
+    log(n, 'US played #13 Forward Observers: declared air-to-surface strike automatically hits!');
     n.pendingAttack = null;
     if (pa.kind === 'token-shoot') resolveTokenShotRoll(n, pa, random);
     else resolveEnablerMissileStrikeRoll(n, pa, random);
@@ -1517,7 +1525,7 @@ function executeEnablerEffect(n: OfficialState, id: number, side: Side, opts: En
   }
   if (id === 13) {
     n.effects.push(13);
-    log(n, `US played #13 Forward Observers: next US surface strike automatically hits`);
+    log(n, `US played #13 Forward Observers: next US air-to-surface strike automatically hits`);
     return;
   }
   if ([19, 26, 27, 28, 35, 69, 71, 90].includes(id)) {
@@ -2890,7 +2898,14 @@ export function stepWatchAgent(s: OfficialState, random?: () => number): Officia
     if (cardAvailableInHand(n, pa.attackerSide, cancelId)) {
       return resolvePendingAttack(n, { cancelMdCard: cancelId }, random);
     }
-    if (pa.attackerSide === 'US' && pa.weapon === 'surface' && cardAvailableInHand(n, 'US', 13)) {
+    const cpuAtkTok = pa.token ? n.tokens.find(x => x.id === pa.token) : undefined;
+    if (
+      pa.attackerSide === 'US' &&
+      pa.weapon === 'surface' &&
+      cpuAtkTok &&
+      spec(cpuAtkTok).kind === 'air' &&
+      cardAvailableInHand(n, 'US', 13)
+    ) {
       return resolvePendingAttack(n, { forwardObservers: true }, random);
     }
     return resolvePendingAttack(n, {}, random);

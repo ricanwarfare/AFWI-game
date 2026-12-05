@@ -766,7 +766,7 @@ export const officialCards:OfficialCard[]=[
     "kind": "Enabler",
     "category": "SOF",
     "use": "1U Resp",
-    "description": "Your next surface  (boat)  strike auto-hits (no to-hit roll → counts as a clean hit, so the shooter  does not  go Winchester)."
+    "description": "Play immediately after US declares an air-to-surface strike. The strike automatically hits (no to-hit roll, so the aircraft does not go Winchester)."
   },
   {
     "id": 14,

@@ -1526,6 +1526,8 @@ export default function OfficialGame({
                                 )}
                                 {pa.attackerSide === 'US' &&
                                   pa.weapon === 'surface' &&
+                                  atkTok &&
+                                  spec(atkTok).kind === 'air' &&
                                   cardAvailableInHand(s, 'US', 13) && (
                                     <button
                                       onClick={() => update(n => resolvePendingAttack(n, { forwardObservers: true }))}
