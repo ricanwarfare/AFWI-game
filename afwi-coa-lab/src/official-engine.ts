@@ -1153,7 +1153,76 @@ function openSiteDamage(
   // Wait: if CPU is defender and Human attacked CPU's base, Human distributes damage per Guide p.16!
   // If Human is defender and CPU attacked Human's base, if Human has #38/#39/#29 they can cancel in pending window, else CPU or Human allocates.
   n.pending = dmg;
+  // When CPU attacks Human's base/squadrons, CPU automatically selects where to apply damage
+  // unless Human holds a base-defense cancel card (#38/#39/#29 for US) to respond first.
+  if (n.cpu && !n.watch && dmg.side === n.human) {
+    const humanCanCancel =
+      dmg.side === 'US' && [38, 39, 29].some(cid => cardAvailableInHand(n, 'US', cid));
+    if (!humanCanCancel) {
+      allocateCpuSiteDamage(n);
+      return;
+    }
+  }
   log(n, `Site hit: ${dmg.amount} damage; distribute at ${dmg.side} ${dmg.location} after checking response cards`);
+}
+
+function allocateCpuSiteDamage(n: OfficialState) {
+  while (n.pending && n.pending.amount > 0) {
+    const p = n.pending;
+    const infAtLoc = n.infantry.find(inf => p.side === 'US' && inf.location === p.location && inf.damage < 2);
+    const sofShielded = !!(p.sof && infAtLoc);
+    let chosen: string | null = null;
+
+    if (p.airbaseOnly) {
+      if (p.location === 'base' && n.baseDamage[p.side] < 3) chosen = 'base';
+    } else if (sofShielded) {
+      chosen = 'infantry';
+    } else {
+      const sqs = n.squadrons
+        .filter(
+          q =>
+            q.side === p.side &&
+            q.location === p.location &&
+            q.damage < 2 &&
+            (p.location !== 'contingency' || p.card === undefined || q.card === p.card),
+        )
+        .sort((a, b) => {
+          const scoreSq = (q: Squadron) =>
+            (q.damage === 1 ? 100 : 0) +
+            (!q.activated ? 60 : 0) +
+            (p.card === q.card ? 30 : 0) +
+            (units.find(u => u.id === card(q.card).unit)?.vp ?? 1);
+          return scoreSq(b) - scoreSq(a);
+        });
+      if (sqs.length) {
+        chosen = `squad:${sqs[0].card}`;
+      } else if (p.location === 'base' && n.baseDamage[p.side] < 3) {
+        chosen = 'base';
+      } else if (infAtLoc) {
+        chosen = 'infantry';
+      }
+    }
+
+    if (!chosen) {
+      n.pending = null;
+      break;
+    }
+    const next = allocateDamage(n, chosen);
+    n.pending = next.pending;
+    n.baseDamage = next.baseDamage;
+    n.squadrons = next.squadrons;
+    n.infantry = next.infantry;
+    n.destroyedSquadrons = next.destroyedSquadrons;
+    n.tokens = next.tokens;
+    n.losses = next.losses;
+    n.history = next.history;
+  }
+}
+
+export function autoAllocatePendingDamage(s: OfficialState): OfficialState {
+  const n = structuredClone(s);
+  allocateCpuSiteDamage(n);
+  return n;
 }
 
 function hasAvailableSiteBoxes(

@@ -4,7 +4,7 @@ import {
   officialInitial, assignCpuStrategyDecks, prepareOfficial, initiativeRoll, chooseFirst, playIntel,
   activate, activationError, actionError, act, playEnabler, endOfficialTurn,
   nextOfficialATO, finishOfficial, tickOfficial, officialCPU, stepWatchAgent, formatStateForAI, parseOfficial,
-  officialWorksheet, other, spec, card, missileDefenders, allocateDamage,
+  officialWorksheet, other, spec, card, missileDefenders, allocateDamage, autoAllocatePendingDamage,
   dismissDamage, manualCard, resolveEnablerAcquisition, instructorGenerate,
   hasBlockingWindow, effectiveAirRange, resolvePendingAttack, resolvePendingCardCancel,
   resolvePendingRemove, resolvePendingDiscard, resolvePendingReaction,
@@ -1779,6 +1779,14 @@ export default function OfficialGame({
                                   🛡 Play #{cid} {card(cid).name} (Cancel All {p.amount} Damage)
                                 </button>
                               ))}
+                              {s.cpu && !s.watch && p.side === s.human && (
+                                <button
+                                  type="button"
+                                  onClick={() => update(autoAllocatePendingDamage)}
+                                >
+                                  Accept Hit (Let CPU Choose Target)
+                                </button>
+                              )}
                             </div>
                           )}
                           <div className="row">

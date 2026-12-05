@@ -395,3 +395,19 @@ test('CPU loads Strategy Decks for ATO 1/ATO 2 and deploys Standoff bombers + pr
   assert.equal(a2.ato, 2);
   assert.equal(a2.decks.PRC.filter(id => officialCards.find(c => c.id === id)!.kind === 'Enabler').length, 6);
 });
+
+test('CPU automatically selects base or squadron targets when attacking human without cancel cards', () => {
+  let s = prepareOfficial(officialInitial('US', true));
+  s.phase = 'play';
+  s.active = 'PRC';
+  s.clock.atoDeadline = Date.now() + 100000;
+  s.clock.turnDeadline = Date.now() + 100000;
+  // Remove any US cancel cards so CPU allocates immediately
+  s.decks.US = s.decks.US.filter(id => ![29, 38, 39].includes(id));
+  s.decks.PRC.push(78); // Hypersonic Missile (unblockable D4)
+  s = playEnabler(s, 78, {}, () => 0.5); // rolls 3 damage
+  assert.equal(s.pending, null);
+  const totalUsDmg = s.baseDamage.US + s.squadrons.filter(q => q.side === 'US').reduce((a, q) => a + q.damage, 0);
+  assert.equal(totalUsDmg, 3);
+  assert.ok(s.squadrons.some(q => q.side === 'US' && q.damage === 2));
+});
