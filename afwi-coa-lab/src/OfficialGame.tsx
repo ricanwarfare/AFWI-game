@@ -2000,6 +2000,16 @@ export default function OfficialGame({
                                       ? Math.max(1, spec(t).av - spec(acquirer).bonus)
                                       : 0;
                                     const neededShootRoll = shooter ? spec(shooter)[autoWeaponKey]?.hit ?? 0 : 0;
+                                    const uspec = spec(t);
+                                    const hasWeapons = !!(uspec.air || uspec.surface);
+                                    const airOut = !!uspec.air && t.airAmmo === 0;
+                                    const surfOut = !!uspec.surface && t.surfaceAmmo === 0;
+                                    const fullWinchester =
+                                      visible &&
+                                      hasWeapons &&
+                                      (!uspec.air || t.airAmmo === 0) &&
+                                      (!uspec.surface || t.surfaceAmmo === 0);
+                                    const partialWinchester = visible && !fullWinchester && (airOut || surfOut);
 
                                     return (
                                       <div
@@ -2050,7 +2060,7 @@ export default function OfficialGame({
                                             }
                                           }
                                         }}
-                                        className={`piece ${t.side} ${selected === t.id ? 'selected' : ''} ${target === t.id ? 'targeted' : ''} ${dragOverTarget === t.id ? 'drop-hover' : ''}`}
+                                        className={`piece ${t.side} ${selected === t.id ? 'selected' : ''} ${target === t.id ? 'targeted' : ''} ${dragOverTarget === t.id ? 'drop-hover' : ''} ${fullWinchester ? 'winchester-full' : partialWinchester ? 'winchester-partial' : ''}`}
                                         data-target-state={
                                           shootable ? 'shootable' : acquirable ? 'acquirable' : undefined
                                         }
@@ -2072,6 +2082,14 @@ export default function OfficialGame({
                                               ? `Move ${spec(t).move} · Ammo ${t.airAmmo > 10 ? '∞' : t.airAmmo}/${t.surfaceAmmo > 10 ? '∞' : t.surfaceAmmo}`
                                               : `AV ${spec(t).av}`}
                                           </small>
+                                          {fullWinchester && (
+                                            <span className="winchester-badge full">WINCHESTER</span>
+                                          )}
+                                          {partialWinchester && (
+                                            <span className="winchester-badge partial">
+                                              WINCHESTER {airOut ? 'AIR' : 'SURF'}
+                                            </span>
+                                          )}
                                         </button>
                                         {shootable && shooter && (
                                           <button
@@ -2140,6 +2158,9 @@ export default function OfficialGame({
                                 canAct && !activationError(s, q.card, firstBand, false, true);
                               const isUas = !q.activated && u.name.includes('UAS');
                               const isDraggable = canDeployFirst || canDeployStandoff || canRelaunch;
+                              const returnedAtBase = s.tokens.filter(
+                                t => t.squadron === q.card && !t.destroyed && t.place === 'base',
+                              ).length;
 
                               return (
                                 <article
@@ -2171,11 +2192,18 @@ export default function OfficialGame({
                                         {q.damage >= 2
                                           ? 'Destroyed'
                                           : q.activated
-                                            ? canRelaunch
-                                              ? 'Returned fighters ready at base'
+                                            ? returnedAtBase > 0
+                                              ? canRelaunch
+                                                ? 'Returned fighters ready at base'
+                                                : 'Winchester at base (cannot relaunch)'
                                               : 'Activated'
                                             : `Ready at ${q.location}`}
                                       </span>
+                                      {q.damage < 2 && returnedAtBase > 0 && (
+                                        <span className={`winchester-badge ${canRelaunch ? 'partial' : 'full'}`}>
+                                          WINCHESTER · {returnedAtBase} AT BASE
+                                        </span>
+                                      )}
                                     </div>
                                   </div>
 

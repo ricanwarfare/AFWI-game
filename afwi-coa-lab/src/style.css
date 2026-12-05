@@ -334,3 +334,10 @@
 .strategy-guide-card h4 { margin: .2rem 0 .1rem; font-size: 1.05rem; color: #f0f7fc; }
 .strategy-guide-meta { margin-top: .4rem; padding-top: .5rem; border-top: 1px solid #243a4d; font-size: .8rem; display: flex; flex-direction: column; gap: .25rem; }
 .strategy-guide-meta p { margin: 0; line-height: 1.45; }
+
+/* Winchester visual indicators on board tokens and squadron cards */
+.winchester-badge { display: inline-block; margin-top: .25rem; padding: .1rem .42rem; font-size: .64rem; font-weight: 800; letter-spacing: .05rem; border-radius: 4px; text-transform: uppercase; }
+.winchester-badge.partial { background: #3f2d11; border: 1px solid #f0b849; color: #ffe199; }
+.winchester-badge.full { background: #4a1922; border: 1px solid #ff7a8f; color: #ffd1d9; }
+.piece.winchester-partial { border-color: #d69c36; }
+.piece.winchester-full { border-color: #d95d72; opacity: .88; }
