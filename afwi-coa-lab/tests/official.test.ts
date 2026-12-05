@@ -239,10 +239,10 @@ test('newly automated enabler categories: token generation, offensive cyber, sub
 
 import { STRATEGY_DECKS, buildLegalDeckFromPreset } from '../src/strategy-decks';
 
-test('all 10 pre-made strategy decks and ATO 2 reserve plans pass SOS deck validation; Aerial Refueling 5th squadron trims cleanly for ATO 2', () => {
-  assert.equal(STRATEGY_DECKS.length, 10);
-  assert.equal(STRATEGY_DECKS.filter(d => d.side === 'US').length, 5);
-  assert.equal(STRATEGY_DECKS.filter(d => d.side === 'PRC').length, 5);
+test('all 12 pre-made strategy decks and ATO 2 reserve plans pass SOS deck validation; Aerial Refueling 5th squadron trims cleanly for ATO 2', () => {
+  assert.equal(STRATEGY_DECKS.length, 12);
+  assert.equal(STRATEGY_DECKS.filter(d => d.side === 'US').length, 6);
+  assert.equal(STRATEGY_DECKS.filter(d => d.side === 'PRC').length, 6);
 
   for (const preset of STRATEGY_DECKS) {
     assert.equal(preset.squadrons.length, 4, `${preset.id} has 4 squadrons`);

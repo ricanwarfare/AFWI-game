@@ -46,13 +46,13 @@ export function StrategyDecksView({
                   }
                 }}
               >
-                {f === 'ALL' ? 'All Decks (10)' : `${f} Decks (5)`}
+                {f === 'ALL' ? 'All Decks (12)' : `${f} Decks (6)`}
               </button>
             ))}
           </div>
         </div>
         <p style={{ marginBottom: 0 }}>
-          Every Squadron and Enabler combination was evaluated across 4,000 random two-ATO baseline campaigns (baseline win rate: <b>US 59.4% / PRC 40.6%</b>), 14,400 evolutionary hill-climbing games, and a 1,000-game 5×5 championship matrix. Select any deck below to inspect all <b>4 Squadrons</b>, <b>6 Enablers</b>, <b>ATO 2 replacements</b>, and hover any card image to magnify it — or load it directly into your match in one click.
+          Every Squadron and Enabler combination was re-evaluated under the updated Sep 2026 rules (including Annex D tie-breaks, recovered-squadron D4 rolls, and non-relaunchable Winchester bombers) across 3,000 random two-ATO baseline campaigns (baseline win rate: <b>US 56.6% / PRC 43.4%</b>) plus 120-deck field benchmarks for all <b>6 US</b> and <b>6 PRC</b> decks. Select any deck below to inspect all <b>4 Squadrons</b>, <b>6 Enablers</b>, and <b>ATO 2 replacements</b>, or load it into your match in one click.
         </p>
       </section>
 
