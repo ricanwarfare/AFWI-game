@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import{officialCards,units,automatedCards}from'../src/official-data';
-import{officialInitial,assignCpuStrategyDecks,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,stepWatchAgent,hasBlockingWindow,formatStateForAI,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,recordActionNote,liveScoreBreakdown,adjustScore,resolveAnnexDTieBreak,type OfficialState}from'../src/official-engine';
+import{officialInitial,assignCpuStrategyDecks,prepareOfficial,initiativeRoll,playIntel,activate,act,actionError,endOfficialTurn,nextOfficialATO,officialCPU,stepWatchAgent,hasBlockingWindow,squadronAvailableTokens,formatStateForAI,parseOfficial,playEnabler,allocateDamage,scoreATO,tickOfficial,spec,resolvePendingAttack,resolvePendingCardCancel,resolvePendingRemove,resolvePendingDiscard,resolvePendingReaction,effectiveAirRange,recordActionNote,liveScoreBreakdown,adjustScore,resolveAnnexDTieBreak,type OfficialState}from'../src/official-engine';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 function play():OfficialState{let s=prepareOfficial(officialInitial());s.phase='play';s.clock.atoDeadline=Date.now()+100000;s.clock.turnDeadline=Date.now()+100000;return s;}
@@ -425,4 +425,49 @@ test('CPU difficulty supports easy, medium, and hard and round-trips through par
     const next = officialCPU(s, four);
     assert.ok(next.tokens.some(t => t.side === 'PRC') || hasBlockingWindow(next));
   }
+});
+
+test('ATO 2 permanently excludes jets destroyed in ATO 1 and blocks depleted squadrons', () => {
+  let s = officialInitial('US', false);
+  s.decks.US = [2, 5, 6, 8, 19, 21, 22, 26, 27, 28]; // #2 B-52 (1), #5 F-22 (4), #6 F-15C (4), #8 F-35A (4)
+  s = prepareOfficial(s);
+  s.phase = 'play';
+  s.clock.atoDeadline = Date.now() + 100000;
+  s.clock.turnDeadline = Date.now() + 100000;
+
+  // Activate #5 (4 F-22s) and #2 (1 B-52); destroy 2 F-22s and the 1 B-52
+  s = activate(s, 5, 1);
+  s = endOfficialTurn(s);
+  s = endOfficialTurn(s);
+  s = activate(s, 2, 0, true);
+  s.tokens.filter(t => t.squadron === 5).slice(0, 2).forEach(t => {
+    t.destroyed = true;
+    t.place = 'graveyard';
+    s.losses[t.unit] = (s.losses[t.unit] || 0) + 1;
+    s.squadronLosses![5] = (s.squadronLosses![5] || 0) + 1;
+  });
+  const b52Tok = s.tokens.find(t => t.squadron === 2)!;
+  b52Tok.destroyed = true;
+  b52Tok.place = 'graveyard';
+  s.losses[b52Tok.unit] = (s.losses[b52Tok.unit] || 0) + 1;
+  s.squadronLosses![2] = 1;
+
+  s.phase = 'score';
+  s = scoreATO(s);
+  const a2 = nextOfficialATO(s);
+
+  // #2 lost its 1 B-52 -> 0 left, stripped from ATO 2 deck and blocked by deckErrors (cannot borrow #7's B-52!)
+  assert.equal(squadronAvailableTokens(a2, 2), 0);
+  assert.equal(squadronAvailableTokens(a2, 7), 1);
+  assert.ok(!a2.decks.US.includes(2));
+  assert.ok(deckErrors({ ...a2, decks: { ...a2.decks, US: [2, 5, 6, 8] } }, 'US').length > 0);
+
+  // #5 lost 2 of 4 F-22s -> only 2 F-22s generate in ATO 2
+  assert.equal(squadronAvailableTokens(a2, 5), 2);
+  a2.decks.US = [5, 6, 8, 7];
+  let p2 = prepareOfficial(a2);
+  p2.phase = 'play';
+  p2.active = 'US';
+  p2 = activate(p2, 5, 1);
+  assert.equal(p2.tokens.filter(t => t.squadron === 5).length, 2);
 });

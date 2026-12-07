@@ -139,6 +139,7 @@ export type OfficialState = {
   discarded: number[];
   destroyedSquadrons: number[];
   losses: Record<string, number>;
+  squadronLosses?: Record<number, number>;
   baseDamage: Record<Side, number>;
   infantry: InfantryMarker[];
   crewChiefSquadron: number | null;
@@ -336,6 +337,7 @@ export function officialInitial(
     discarded: [],
     destroyedSquadrons: [],
     losses: {},
+    squadronLosses: {},
     baseDamage: { US: 0, PRC: 0 },
     infantry: [],
     crewChiefSquadron: null,
@@ -371,8 +373,8 @@ export function deckErrors(s: OfficialState, side: Side) {
     en = d.filter(id => card(id)?.kind === 'Enabler').length;
   if (sq < 3 || sq > 4) e.push('Select 3–4 squadrons');
   if (en > 6) e.push('Select at most 6 enablers');
-  if (d.some(id => s.spent.includes(id) || s.destroyedSquadrons.includes(id)))
-    e.push('Destroyed squadron or spent single-use card selected');
+  if (d.some(id => s.spent.includes(id) || s.destroyedSquadrons.includes(id) || (card(id)?.kind === 'Squadron' && squadronAvailableTokens(s, id) <= 0)))
+    e.push('Destroyed squadron, depleted squadron (0 aircraft left), or spent single-use card selected');
   return e;
 }
 
@@ -571,15 +573,26 @@ function unitStock(u: UnitSpec) {
 
 function availableUnitCount(s: OfficialState, u: UnitSpec) {
   const stock = unitStock(u);
+  const onBoard = s.phase === 'setup' ? 0 : s.tokens.filter(t => t.unit === u.id && !t.destroyed).length;
   return Math.min(
     u.generate,
-    Math.max(0, stock - (s.losses[u.id] || 0) - s.tokens.filter(t => t.unit === u.id && !t.destroyed).length),
+    Math.max(0, stock - (s.losses[u.id] || 0) - onBoard),
   );
+}
+
+export function squadronAvailableTokens(s: OfficialState, sqCardId: number): number {
+  const c = card(sqCardId);
+  if (!c || c.kind !== 'Squadron') return 0;
+  if (s.destroyedSquadrons.includes(sqCardId)) return 0;
+  const u = units.find(item => item.id === c.unit);
+  if (!u) return 0;
+  const perSqRemaining = Math.max(0, u.generate - (s.squadronLosses?.[sqCardId] || 0));
+  return Math.min(perSqRemaining, availableUnitCount(s, u));
 }
 
 function makeTokens(s: OfficialState, q: Squadron, band: number, standoff: boolean, random?: () => number) {
   const u = units.find(u => u.id === card(q.card).unit)!;
-  let count = availableUnitCount(s, u);
+  let count = squadronAvailableTokens(s, q.card);
   if (q.location === 'contingency') {
     if (s.crewChiefSquadron === q.card) {
       log(s, `#20 Flying Crew Chief: #${q.card} ${card(q.card).name} generates max ${count} aircraft at Contingency`);
@@ -637,6 +650,7 @@ export function activationError(s: OfficialState, id: number, band: number, stan
     return '';
   }
   if (q.activated) return 'Already activated';
+  if (squadronAvailableTokens(s, id) <= 0) return 'All aircraft in this squadron were destroyed in an earlier ATO';
   if (!standoff && u.kind !== 'ground' && (!Number.isInteger(band) || band < 1 || band > 5)) return 'Choose band 1–5';
   if (standoff && !['B-52', 'H-6K', 'AEW'].includes(u.name)) return 'No standoff capability';
   if (!standoff && u.kind === 'air' && !u.name.includes('UAS') && band !== (q.side === 'US' ? 1 : 5))
@@ -850,12 +864,19 @@ function destroy(s: OfficialState, t: Token) {
   t.destroyed = true;
   t.place = 'graveyard';
   s.losses[t.unit] = (s.losses[t.unit] || 0) + 1;
+  if (t.squadron !== null) {
+    s.squadronLosses = s.squadronLosses || {};
+    s.squadronLosses[t.squadron] = (s.squadronLosses[t.squadron] || 0) + 1;
+  }
 }
 
 function recoverDestroyedAircraft(s: OfficialState, t: Token) {
   if (!t.destroyed) return;
   t.destroyed = false;
   s.losses[t.unit] = Math.max(0, (s.losses[t.unit] || 0) - 1);
+  if (t.squadron !== null && s.squadronLosses) {
+    s.squadronLosses[t.squadron] = Math.max(0, (s.squadronLosses[t.squadron] || 0) - 1);
+  }
   t.place = 'board';
   t.band = t.side === 'US' ? 1 : 5;
   t.acquired = false;
@@ -892,6 +913,9 @@ function checkPostDestroyReactions(
         markCardUsed(s, 29);
         dt.destroyed = false;
         s.losses[dt.unit] = Math.max(0, (s.losses[dt.unit] || 0) - 1);
+        if (dt.squadron !== null && s.squadronLosses) {
+          s.squadronLosses[dt.squadron] = Math.max(0, (s.squadronLosses[dt.squadron] || 0) - 1);
+        }
         dt.place = 'board';
         log(s, `US CPU played #29 Air Launched Decoy: cancelled hit on ${spec(dt).name}`);
       } else {
@@ -924,6 +948,7 @@ function applyReservesRegen(s: OfficialState, sqCardId: number) {
   for (const t of dead) {
     s.losses[u.id] = Math.max(0, (s.losses[u.id] || 0) - 1);
   }
+  if (s.squadronLosses) s.squadronLosses[sqCardId] = 0;
   s.tokens = s.tokens.filter(t => t.squadron !== sqCardId);
   sq.activated = false;
   log(s, `PRC played #67 Reserves: regenerated #${sqCardId} ${card(sqCardId).name} ready to launch`);
@@ -1937,6 +1962,7 @@ function executeEnablerEffect(n: OfficialState, id: number, side: Side, opts: En
       for (const dt of deadToks) {
         n.losses[u.id] = Math.max(0, (n.losses[u.id] || 0) - 1);
       }
+      if (n.squadronLosses) n.squadronLosses[deadSq.card] = 0;
       n.tokens = n.tokens.filter(t => t.squadron !== deadSq.card);
       log(n, `US #18 Rapid Resupply: recovered destroyed squadron #${deadSq.card} ${card(deadSq.card).name}`);
     } else if (usedEnablers.includes(pickId)) {
@@ -2192,6 +2218,9 @@ export function resolvePendingReaction(s: OfficialState, chosenCardId: number | 
       if (chosenCardId === 29) {
         tok.destroyed = false;
         n.losses[tok.unit] = Math.max(0, (n.losses[tok.unit] || 0) - 1);
+        if (tok.squadron !== null && n.squadronLosses) {
+          n.squadronLosses[tok.squadron] = Math.max(0, (n.squadronLosses[tok.squadron] || 0) - 1);
+        }
         tok.place = spec(tok).kind === 'ground' ? 'base' : 'board';
         log(n, `US played #29 Air Launched Decoy: cancelled hit on ${spec(tok).name}!`);
       } else {
@@ -2346,7 +2375,7 @@ export function nextOfficialATO(s: OfficialState): OfficialState {
       enKept = 0;
     n.decks[side] = n.decks[side].filter(id => {
       if (n.spent.includes(id) || n.destroyedSquadrons.includes(id)) return false;
-      if (card(id).kind === 'Squadron') return sqKept++ < 4;
+      if (card(id).kind === 'Squadron') return squadronAvailableTokens(n, id) > 0 && sqKept++ < 4;
       if (card(id).kind === 'Enabler') return enKept++ < 6;
       return true;
     });
@@ -2359,12 +2388,20 @@ export function nextOfficialATO(s: OfficialState): OfficialState {
         STRATEGY_DECKS.find(d => d.side === cpuSide && d.tier === 'S-Tier') ||
         STRATEGY_DECKS.find(d => d.side === cpuSide);
       if (preset) {
-        n.decks[cpuSide] = buildLegalDeckFromPreset(preset, n.spent, n.destroyedSquadrons);
+        const depleted = cards
+          .filter(c => c.faction === cpuSide && c.kind === 'Squadron' && squadronAvailableTokens(n, c.id) <= 0)
+          .map(c => c.id);
+        n.decks[cpuSide] = buildLegalDeckFromPreset(preset, n.spent, [...new Set([...n.destroyedSquadrons, ...depleted])]);
       } else {
         const deck = n.decks[cpuSide];
         const sqCount = () => deck.filter(id => card(id).kind === 'Squadron').length;
         for (const c of cards.filter(
-          c => c.faction === cpuSide && c.kind === 'Squadron' && !n.destroyedSquadrons.includes(c.id) && !deck.includes(c.id),
+          c =>
+            c.faction === cpuSide &&
+            c.kind === 'Squadron' &&
+            !n.destroyedSquadrons.includes(c.id) &&
+            squadronAvailableTokens(n, c.id) > 0 &&
+            !deck.includes(c.id),
         )) {
           if (sqCount() >= 4) break;
           deck.push(c.id);
@@ -2939,6 +2976,7 @@ export function parseOfficial(raw: string): OfficialState {
     if (s.scoreAdjustments === undefined) s.scoreAdjustments = { US: 0, PRC: 0 };
     if (s.watch === undefined) s.watch = false;
     if (s.cpuDifficulty === undefined) s.cpuDifficulty = 'hard';
+    if (s.squadronLosses === undefined) s.squadronLosses = {};
     if (s.pendingAcquire === undefined) s.pendingAcquire = null;
     if (s.rolls === undefined) s.rolls = [];
     if (s.discarded === undefined) s.discarded = [];

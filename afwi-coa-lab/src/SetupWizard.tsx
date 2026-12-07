@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { automatedCards, officialCards, units, type OfficialCard, type Side } from './official-data';
-import { assignCpuStrategyDecks, card, deckErrors, other, type CpuDifficulty, type OfficialState } from './official-engine';
+import { assignCpuStrategyDecks, card, deckErrors, other, squadronAvailableTokens, type CpuDifficulty, type OfficialState } from './official-engine';
 import { CardArt } from './CardArt';
 import { STRATEGY_DECKS } from './strategy-decks';
 import { buildLegalDeckFromPreset } from './StrategyDecks';
@@ -47,7 +47,10 @@ export function SetupWizard({ state, edit, prepare, onOpenStrategyDecks, strateg
   const firstStep = state.ato === 1 ? 0 : 1;
   const kind = step === 1 ? 'Squadron' : 'Enabler';
   const sides = [state.human, other(state.human)];
-  const unavailable = (id: number) => state.spent.includes(id) || state.destroyedSquadrons.includes(id);
+  const unavailable = (id: number) =>
+    state.spent.includes(id) ||
+    state.destroyedSquadrons.includes(id) ||
+    (card(id)?.kind === 'Squadron' && squadronAvailableTokens(state, id) <= 0);
   const selected = (faction: Side, type: string) => state.decks[faction].filter(id => card(id)?.kind === type);
   const errors = sides.flatMap(faction => deckErrors(state, faction).map(error => `${faction} · ${error}`));
   const validSquadrons = sides.every(faction => {
@@ -185,8 +188,22 @@ export function SetupWizard({ state, edit, prepare, onOpenStrategyDecks, strateg
                   />
                   {entry.name}
                 </label>
-                <small>{locked ? 'Unavailable this ATO' : unit ? `${unit.generate} × ${unit.name}` :
-                  automatedCards.has(entry.id) ? 'Automated effect' : 'Instructor ruling'} · #{entry.id}</small>
+                <small>
+                  {locked
+                    ? unit && squadronAvailableTokens(state, entry.id) <= 0 && !state.destroyedSquadrons.includes(entry.id)
+                      ? `0/${unit.generate} × ${unit.name} (All destroyed in ATO 1)`
+                      : 'Unavailable this ATO'
+                    : unit
+                      ? (() => {
+                          const avail = squadronAvailableTokens(state, entry.id);
+                          const lost = unit.generate - avail;
+                          return `${avail}/${unit.generate} × ${unit.name}${lost > 0 ? ` (${lost} destroyed)` : ''}`;
+                        })()
+                      : automatedCards.has(entry.id)
+                        ? 'Automated effect'
+                        : 'Instructor ruling'}{' '}
+                  · #{entry.id}
+                </small>
               </div>
             );
           })}
