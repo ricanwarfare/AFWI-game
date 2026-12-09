@@ -158,18 +158,60 @@ export function SetupWizard({ state, edit, prepare, onOpenStrategyDecks, strateg
           </div>
         )}
         {state.cpu && side !== state.human && step === 2 && <p className="muted">The CPU plays enablers with automated effects.</p>}
+        {state.ato === 2 && (() => {
+          const sideSqCards = officialCards.filter(c => c.faction === side && c.kind === 'Squadron');
+          const deadOrDepletedSqs = sideSqCards.filter(c => state.destroyedSquadrons.includes(c.id) || squadronAvailableTokens(state, c.id) <= 0);
+          const partialSqs = sideSqCards.filter(c => {
+            if (state.destroyedSquadrons.includes(c.id)) return false;
+            const u = units.find(x => x.id === c.unit);
+            const avail = squadronAvailableTokens(state, c.id);
+            return u && avail > 0 && avail < u.generate;
+          });
+          const spentEns = officialCards.filter(c => c.faction === side && c.kind === 'Enabler' && state.spent.includes(c.id));
+          if (!deadOrDepletedSqs.length && !partialSqs.length && !spentEns.length) return null;
+          return (
+            <div className="ato2-losses-banner" role="region" aria-label={`${side} ATO 1 losses carried to ATO 2`}>
+              <strong>{side} Permanent Losses from ATO 1 (Unavailable in ATO 2):</strong>
+              <div className="ato2-loss-pills">
+                {deadOrDepletedSqs.map(c => (
+                  <span key={c.id} className="loss-pill dead">
+                    ✗ #{c.id} {c.name} ({state.destroyedSquadrons.includes(c.id) ? 'Squadron Destroyed' : '0 Jets Left'})
+                  </span>
+                ))}
+                {partialSqs.map(c => {
+                  const u = units.find(x => x.id === c.unit)!;
+                  const avail = squadronAvailableTokens(state, c.id);
+                  return (
+                    <span key={c.id} className="loss-pill partial">
+                      ⚠ #{c.id} {c.name} ({avail}/{u.generate} {u.name} left)
+                    </span>
+                  );
+                })}
+                {spentEns.map(c => (
+                  <span key={c.id} className="loss-pill spent">
+                    ✗ #{c.id} {c.name} (1U Spent)
+                  </span>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
         <div className="setup-card-grid">
           {entries.map(entry => {
             const checked = picked.includes(entry.id);
             const locked = unavailable(entry.id);
             const disabled = !checked && (locked || picked.length >= maximum);
             const unit = units.find(unit => unit.id === entry.unit);
+            const avail = entry.kind === 'Squadron' ? squadronAvailableTokens(state, entry.id) : 0;
+            const lost = unit ? unit.generate - avail : 0;
+            const partialLoss = !locked && entry.kind === 'Squadron' && !!unit && avail > 0 && lost > 0;
             const inputId = `setup-card-${entry.id}`;
             return (
               <div
-                className="setup-card-choice"
+                className={`setup-card-choice ${locked ? 'setup-card-locked' : ''} ${partialLoss ? 'setup-card-partial' : ''}`}
                 key={entry.id}
                 data-selected={checked}
+                data-locked={locked}
                 onClick={e => {
                   if (disabled) return;
                   const el = e.target as HTMLElement;
@@ -178,6 +220,20 @@ export function SetupWizard({ state, edit, prepare, onOpenStrategyDecks, strateg
                 }}
               >
                 <CardArt card={entry} lazy />
+                {locked && (
+                  <span className="setup-status-badge dead">
+                    {entry.kind === 'Squadron'
+                      ? state.destroyedSquadrons.includes(entry.id)
+                        ? '✗ DESTROYED · UNUSABLE IN ATO 2'
+                        : '✗ 0 JETS LEFT · UNUSABLE IN ATO 2'
+                      : '✗ 1U SPENT · UNUSABLE IN ATO 2'}
+                  </span>
+                )}
+                {partialLoss && unit && (
+                  <span className="setup-status-badge partial">
+                    ⚠ {avail}/{unit.generate} JETS LEFT ({lost} DESTROYED)
+                  </span>
+                )}
                 <label className="choice-title" htmlFor={inputId}>
                   <input
                     id={inputId}

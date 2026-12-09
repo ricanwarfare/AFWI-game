@@ -8,7 +8,7 @@ import {
   dismissDamage, manualCard, resolveEnablerAcquisition, instructorGenerate,
   hasBlockingWindow, effectiveAirRange, resolvePendingAttack, resolvePendingCardCancel,
   resolvePendingRemove, resolvePendingDiscard, resolvePendingReaction,
-  recordActionNote, liveScoreBreakdown, adjustScore, resolveAnnexDTieBreak,
+  recordActionNote, liveScoreBreakdown, adjustScore, resolveAnnexDTieBreak, squadronAvailableTokens,
   ENABLER_SPAWN_UNIT, PURE_RESPONSE_CARDS, PLASSF_CARDS, cardAvailableInHand,
   type OfficialState, type OAction, type Token, type RollRecord, type EnablerOptions, type CpuDifficulty,
 } from './official-engine';
@@ -1489,6 +1489,56 @@ export default function OfficialGame({
                         <p>
                           Destroyed ships / bombers / ADA / AEW: 3 VP. Squadrons: 2 VP. Other tokens and base damage: 1 VP. Losses are tallied once per ATO. Cyber and intel persist; ATO 2 intel has no advantage.
                         </p>
+                        {s.ato === 1 && (
+                          <div className="ato2-carryover-grid" aria-label="Permanent losses carried to ATO 2">
+                            {(['US', 'PRC'] as Side[]).map(lostSide => {
+                              const sideSqs = officialCards.filter(c => c.faction === lostSide && c.kind === 'Squadron');
+                              const deadSqs = sideSqs.filter(
+                                c => s.squadrons.some(q => q.card === c.id && q.damage >= 2) || s.destroyedSquadrons.includes(c.id),
+                              );
+                              const partialSqs = sideSqs.filter(c => {
+                                if (deadSqs.some(d => d.id === c.id)) return false;
+                                const u = units.find(x => x.id === c.unit);
+                                const lostCount = s.squadronLosses?.[c.id] || 0;
+                                return u && lostCount > 0;
+                              });
+                              const spent1U = s.spent.filter(id => card(id).faction === lostSide);
+                              return (
+                                <div key={lostSide} className={`ato2-carryover-box ${lostSide}`}>
+                                  <strong>{lostSide} Carried to ATO 2</strong>
+                                  {deadSqs.length === 0 && partialSqs.length === 0 && spent1U.length === 0 ? (
+                                    <p className="muted" style={{ margin: '.25rem 0 0' }}>
+                                      No permanent squadron, aircraft, or 1U losses.
+                                    </p>
+                                  ) : (
+                                    <div className="ato2-loss-pills">
+                                      {deadSqs.map(c => (
+                                        <span key={c.id} className="loss-pill dead">
+                                          ✗ #{c.id} {c.name} (Destroyed — locked)
+                                        </span>
+                                      ))}
+                                      {partialSqs.map(c => {
+                                        const u = units.find(x => x.id === c.unit)!;
+                                        const lostCount = s.squadronLosses?.[c.id] || 0;
+                                        const rem = Math.max(0, u.generate - lostCount);
+                                        return (
+                                          <span key={c.id} className={`loss-pill ${rem === 0 ? 'dead' : 'partial'}`}>
+                                            {rem === 0 ? '✗' : '⚠'} #{c.id} {c.name} ({rem}/{u.generate} {u.name} left)
+                                          </span>
+                                        );
+                                      })}
+                                      {spent1U.map(id => (
+                                        <span key={id} className="loss-pill spent">
+                                          ✗ #{id} {card(id).name} (1U Spent)
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                         {s.ato === 1 ? (
                           <button className="primary" onClick={() => update(nextOfficialATO)}>
                             Prepare ATO 2 from available cards

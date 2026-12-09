@@ -780,3 +780,89 @@
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: .75rem;
 }
+
+/* ATO 2 Permanent Loss Indicators (Scorecard & Setup) */
+.ato2-losses-banner {
+  margin: .65rem 0;
+  padding: .65rem .85rem;
+  border-radius: 8px;
+  background: rgba(71, 30, 41, 0.35);
+  border: 1px solid rgba(255, 133, 153, 0.4);
+}
+.ato2-carryover-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: .7rem;
+  margin: .75rem 0 .9rem;
+}
+.ato2-carryover-box {
+  padding: .65rem .8rem;
+  border-radius: 8px;
+  background: #0c1622;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.ato2-carryover-box.US {
+  border-left: 3px solid #6ee0d1;
+}
+.ato2-carryover-box.PRC {
+  border-left: 3px solid #ff9aac;
+}
+.ato2-loss-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-top: .45rem;
+}
+.loss-pill {
+  font-size: .72rem;
+  font-weight: 600;
+  padding: .16rem .5rem;
+  border-radius: 999px;
+}
+.loss-pill.dead {
+  background: #4a1922;
+  border: 1px solid #ff7a8f;
+  color: #ffd1d9;
+}
+.loss-pill.partial {
+  background: #3f2d11;
+  border: 1px solid #f0b849;
+  color: #ffe199;
+}
+.loss-pill.spent {
+  background: #1b2836;
+  border: 1px solid #486079;
+  color: #9bb2c9;
+}
+
+.setup-card-choice.setup-card-locked {
+  opacity: .56;
+  border-color: rgba(255, 122, 143, 0.55);
+  background: rgba(45, 19, 27, 0.55);
+  cursor: not-allowed;
+}
+.setup-card-choice.setup-card-locked img {
+  filter: grayscale(.75);
+}
+.setup-card-choice.setup-card-partial {
+  border-color: rgba(240, 184, 73, 0.6);
+}
+.setup-status-badge {
+  display: inline-block;
+  margin-top: .3rem;
+  padding: .14rem .45rem;
+  font-size: .64rem;
+  font-weight: 800;
+  letter-spacing: .04rem;
+  border-radius: 4px;
+}
+.setup-status-badge.dead {
+  background: #4a1922;
+  border: 1px solid #ff7a8f;
+  color: #ffd1d9;
+}
+.setup-status-badge.partial {
+  background: #3f2d11;
+  border: 1px solid #f0b849;
+  color: #ffe199;
+}
