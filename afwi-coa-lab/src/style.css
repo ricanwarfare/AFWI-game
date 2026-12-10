@@ -866,3 +866,181 @@
   border: 1px solid #f0b849;
   color: #ffe199;
 }
+
+/* Mobile & Touch Ergonomics */
+button, .button, select, input, summary {
+  touch-action: manipulation;
+}
+nav {
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+nav::-webkit-scrollbar {
+  display: none;
+}
+.phase {
+  flex-wrap: wrap;
+}
+.board-panel {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 650px) {
+  html, body {
+    overflow-x: hidden;
+  }
+  header {
+    padding: .75rem .9rem;
+    gap: .6rem;
+  }
+  .mark {
+    font-size: 1.8rem;
+  }
+  h1 {
+    font-size: 1rem;
+  }
+  h1 small {
+    display: none;
+  }
+  .notice {
+    padding: .45rem .9rem;
+    font-size: .74rem;
+  }
+  nav {
+    padding: 0 .75rem;
+    gap: .95rem;
+  }
+  nav button {
+    padding: .78rem .15rem;
+    font-size: .84rem;
+  }
+  main {
+    padding: .85rem .65rem 5.5rem;
+  }
+  .panel {
+    padding: .85rem;
+    margin-bottom: .75rem;
+  }
+  .heading {
+    margin-bottom: .9rem;
+  }
+  .phase {
+    margin-top: .65rem;
+    gap: .45rem;
+  }
+  .phase button, .phase select {
+    padding: .45rem .65rem;
+    font-size: .82rem;
+    min-height: 38px;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form controls */
+  input, select, textarea {
+    font-size: 16px;
+  }
+
+  /* 2-column compact card grids on phones to cut vertical scrolling */
+  .setup-card-grid,
+  .cards,
+  .artwork-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .55rem;
+  }
+  .card,
+  .setup-card-choice {
+    padding: .65rem;
+  }
+  .card h3,
+  .setup-card-choice label {
+    font-size: .84rem;
+  }
+  .card p {
+    font-size: .76rem;
+    line-height: 1.4;
+  }
+
+  /* Compact board & touch-friendly piece controls */
+  .board-panel {
+    padding: .65rem;
+  }
+  .board {
+    min-width: 600px;
+    min-height: 280px;
+  }
+  .piece {
+    padding: .45rem .25rem;
+  }
+  .piece-action-btn {
+    min-height: 34px;
+    font-size: .74rem;
+    padding: .25rem .45rem;
+  }
+
+  /* Dice tray & shot down trays */
+  .dice-tray {
+    padding: .75rem;
+  }
+  .d4-die {
+    width: 56px;
+    min-height: 60px;
+  }
+  .shot-down-grid,
+  .ato2-carryover-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Compact sticky bottom turn dock on mobile */
+  .sticky-turn-dock {
+    bottom: 0;
+    left: 0;
+    right: 0;
+    margin: .5rem -.65rem 0;
+    border-radius: 12px 12px 0 0;
+    padding: .5rem .7rem calc(.5rem + env(safe-area-inset-bottom));
+    gap: .45rem;
+  }
+  .dock-left {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .dock-jumps {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .dock-jumps::-webkit-scrollbar {
+    display: none;
+  }
+  .dock-jumps button {
+    flex: 0 0 auto;
+    min-height: 34px;
+  }
+  .dock-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .35rem;
+  }
+  .dock-actions button {
+    padding: .48rem .3rem;
+    font-size: .76rem;
+    min-height: 40px;
+    text-align: center;
+  }
+  .score-keeper-controls button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 420px) {
+  .dock-usage {
+    display: none;
+  }
+  .setup-settings {
+    grid-template-columns: 1fr;
+  }
+}
