@@ -220,6 +220,78 @@ export function SetupWizard({ state, edit, prepare, onOpenStrategyDecks, strateg
             </div>
           );
         })()}
+        {state.ato === 2 && picked.length < maximum && (() => {
+          const priorityOrder =
+            step === 1
+              ? side === 'US'
+                ? [8, 5, 9, 10, 6, 7, 2, 4, 3, 1]
+                : [59, 60, 63, 62, 64, 61, 58, 56, 55, 57]
+              : side === 'US'
+                ? [34, 28, 27, 42, 19, 39, 38, 36, 24, 29, 37, 41, 43, 44, 35, 22, 14, 15, 18, 31, 21, 23]
+                : [85, 90, 78, 95, 96, 76, 75, 67, 81, 89, 77, 86, 87, 71, 74, 79, 65, 80, 97, 82, 94, 83];
+
+          const candidates = priorityOrder
+            .filter(id => !unavailable(id) && !picked.includes(id))
+            .filter(id => !state.cpu || side === state.human || automatedCards.has(id));
+
+          if (!candidates.length) return null;
+          const slotsLeft = maximum - picked.length;
+          const topPicks = candidates.slice(0, Math.max(slotsLeft, 4));
+
+          const reasonFor = (id: number) => {
+            const c = card(id);
+            if (c.kind === 'Squadron') {
+              const u = units.find(x => x.id === c.unit);
+              const avail = squadronAvailableTokens(state, id);
+              return u ? `${avail}/${u.generate} ${u.name}` : 'Squadron';
+            }
+            if (c.use === 'MU') return 'MU · Reusable';
+            if (c.use.includes('Resp')) return 'Response';
+            if (c.use.includes('End')) return 'All ATO';
+            return '1U High Impact';
+          };
+
+          return (
+            <div className="ato2-recommend-box" role="region" aria-label={`Recommended ATO 2 ${kind}s for ${side}`}>
+              <div className="ato2-recommend-head">
+                <strong>
+                  ✨ Recommended ATO 2 {kind}s ({slotsLeft} slot{slotsLeft === 1 ? '' : 's'} open)
+                </strong>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() =>
+                    edit(draft => {
+                      const add = candidates.slice(0, slotsLeft);
+                      draft.decks[side] = [...draft.decks[side], ...add];
+                    })
+                  }
+                >
+                  Auto-Fill {Math.min(slotsLeft, candidates.length)} Recommended
+                </button>
+              </div>
+              <div className="ato2-recommend-pills">
+                {topPicks.map(id => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="recommend-pill-btn"
+                    title={card(id).description}
+                    onClick={() =>
+                      edit(draft => {
+                        if (!draft.decks[side].includes(id)) {
+                          draft.decks[side] = [...draft.decks[side], id];
+                        }
+                      })
+                    }
+                  >
+                    + #{id} {card(id).name} <small>({reasonFor(id)})</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
         <div className="setup-card-grid">
           {entries.map(entry => {
             const checked = picked.includes(entry.id);

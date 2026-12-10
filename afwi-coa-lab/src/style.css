@@ -1044,3 +1044,44 @@ nav::-webkit-scrollbar {
     grid-template-columns: 1fr;
   }
 }
+
+/* ATO 2 Card Recommendations Box */
+.ato2-recommend-box {
+  margin: .65rem 0 .8rem;
+  padding: .7rem .85rem;
+  border-radius: 8px;
+  background: rgba(20, 59, 56, 0.35);
+  border: 1px solid rgba(110, 224, 209, 0.4);
+}
+.ato2-recommend-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.ato2-recommend-head button {
+  padding: .35rem .7rem;
+  font-size: .78rem;
+}
+.ato2-recommend-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin-top: .55rem;
+}
+.recommend-pill-btn {
+  padding: .28rem .58rem;
+  font-size: .76rem;
+  border-radius: 999px;
+  background: rgba(12, 22, 34, 0.85);
+  border: 1px solid rgba(110, 224, 209, 0.42);
+  color: #dffcf8;
+}
+.recommend-pill-btn small {
+  color: #8fd8ce;
+}
+.recommend-pill-btn:hover {
+  border-color: #6ee0d1;
+  background: rgba(24, 62, 66, 0.85);
+}
