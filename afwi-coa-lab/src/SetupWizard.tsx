@@ -51,6 +51,23 @@ export function SetupWizard({ state, edit, prepare, onOpenStrategyDecks, strateg
     state.spent.includes(id) ||
     state.destroyedSquadrons.includes(id) ||
     (card(id)?.kind === 'Squadron' && squadronAvailableTokens(state, id) <= 0);
+
+  // Automatically deselect any cards that are no longer usable (e.g. destroyed/depleted squadrons or spent 1U enablers in ATO 2)
+  useEffect(() => {
+    if (state.phase !== 'setup') return;
+    const hasInvalid = sides.some(faction => state.decks[faction].some(unavailable));
+    if (!hasInvalid) return;
+    edit(draft => {
+      for (const faction of [draft.human, other(draft.human)]) {
+        draft.decks[faction] = draft.decks[faction].filter(
+          id =>
+            !draft.spent.includes(id) &&
+            !draft.destroyedSquadrons.includes(id) &&
+            !(card(id)?.kind === 'Squadron' && squadronAvailableTokens(draft, id) <= 0),
+        );
+      }
+    });
+  }, [state.phase, state.ato, state.decks.US.length, state.decks.PRC.length, state.spent.length, state.destroyedSquadrons.length]);
   const selected = (faction: Side, type: string) => state.decks[faction].filter(id => card(id)?.kind === type);
   const errors = sides.flatMap(faction => deckErrors(state, faction).map(error => `${faction} · ${error}`));
   const validSquadrons = sides.every(faction => {
@@ -141,7 +158,14 @@ export function SetupWizard({ state, edit, prepare, onOpenStrategyDecks, strateg
                   className="preset-pill-btn"
                   onClick={() =>
                     edit(draft => {
-                      draft.decks[side] = buildLegalDeckFromPreset(preset, draft.spent, draft.destroyedSquadrons);
+                      const depleted = officialCards
+                        .filter(c => c.faction === side && c.kind === 'Squadron' && squadronAvailableTokens(draft, c.id) <= 0)
+                        .map(c => c.id);
+                      draft.decks[side] = buildLegalDeckFromPreset(
+                        preset,
+                        draft.spent,
+                        [...new Set([...draft.destroyedSquadrons, ...depleted])],
+                      );
                       if (side === draft.human) draft.title = `${preset.side} — ${preset.name}`;
                     })
                   }

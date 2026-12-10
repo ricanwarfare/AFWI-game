@@ -2364,6 +2364,9 @@ export function scoreATO(s: OfficialState): OfficialState {
 export function nextOfficialATO(s: OfficialState): OfficialState {
   const n = structuredClone(s);
   if (n.phase !== 'score' || n.ato !== 1) return n;
+  n.destroyedSquadrons = [
+    ...new Set([...n.destroyedSquadrons, ...n.squadrons.filter(q => q.damage >= 2).map(q => q.card)]),
+  ];
   n.ato = 2;
   n.turn = 1;
   n.active = other(n.first);
